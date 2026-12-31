@@ -44,6 +44,43 @@ header div{display:flex;align-items:center;gap:8px}
 #see{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #see button{padding:11px;color:#c7d2fe;font-size:13px;border-color:#67e8f966}
 #feed{height:19vh}
+body{height:auto;min-height:100vh;overflow:auto;background:radial-gradient(120% 60% at 60% 45%,#06372f 0,#03140f 55%,#010604 100%)}
+h1{background:linear-gradient(90deg,#5eead4,#4ade80);-webkit-background-clip:text}
+.glass{border:1.5px solid #34d399aa;background:linear-gradient(160deg,#10b98118,#02110c);box-shadow:0 0 16px #10b98144,inset 0 0 18px #10b98118}
+#see button{border-radius:6px 18px;font-weight:700;color:#d1fae5}
+#feed{border-color:#4ade80;flex:none}
+#mid{flex:none;height:310px}
+#mid nav button{--c:#22d3ee;position:relative;border:1.5px solid var(--c);box-shadow:0 0 14px var(--c),inset 0 0 10px #0008;color:#fff;width:112px}
+#mid nav button:after{content:'';position:absolute;left:100%;top:50%;width:14px;height:2px;background:var(--c);box-shadow:0 0 8px var(--c)}
+#mid nav button:nth-child(2){--c:#fb923c}
+#mid nav button:nth-child(3){--c:#e879f9}
+#mid nav button:nth-child(4){--c:#facc15}
+#mid nav button:nth-child(5){--c:#4ade80}
+#low>div{min-height:110px}
+#news strong,#card strong{color:#6ee7b7;letter-spacing:1px}
+#news div,#card div{border-left:3px solid #2dd4bf;padding-left:7px;margin-bottom:6px}
+#live{flex:none;background:linear-gradient(90deg,#2dd4bf,#4ade80);box-shadow:0 0 28px #34d39999}
+#type{flex:none}
+input,select{background:#03140f;border-color:#34d39977}
+.btn{background:#4ade80}
+#sheet{background:#04160ff7}
+#steps{padding:12px 14px;font-size:13px;line-height:1.8}
+#steps strong{display:block;color:#6ee7b7}
+#mid{position:relative}
+#mid nav button:after{display:none}
+#wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;z-index:1}
+#wires path{fill:none;stroke-width:2;stroke-linecap:round}
+#wires .base{opacity:.45}
+#wires .run{stroke-width:4;stroke-dasharray:10 70;animation:flow 1.4s linear infinite;filter:drop-shadow(0 0 5px currentColor)}
+@keyframes flow{to{stroke-dashoffset:-80}}
+#mid nav button{animation:glow 2s ease-in-out infinite alternate}
+@keyframes glow{from{box-shadow:0 0 4px var(--c)}to{box-shadow:0 0 18px var(--c)}}
+header{padding:10px 14px;margin:-4px -4px 0;border-radius:0 0 18px 18px;background:linear-gradient(180deg,#0b5c43,#05241a);box-shadow:0 4px 18px #10b98155}
+#see button{border:0;border-radius:0;color:#fff;background:linear-gradient(180deg,#14604a,#062018);clip-path:polygon(8% 0,100% 0,100% 65%,92% 100%,0 100%,0 35%);box-shadow:inset 0 0 0 2px #d1fae5aa}
+#feed:before{content:'কথোপকথন';display:block;color:#6ee7b7;font-weight:700;margin-bottom:6px}
+#live{border:2px solid #d1fae5;letter-spacing:.5px}
+#live.on{background:#1c0a10;color:#fff;border-color:#fb7185;box-shadow:0 0 22px #fb718599}
+#card{border-color:#d1fae5aa}
 </style></head><body>
 <header><div><svg width="30" height="30" viewBox="0 0 108 108"><circle cx="54" cy="54" r="20" fill="#67e8f9"/><g fill="none" stroke="#a78bfa" stroke-width="7"><ellipse cx="54" cy="54" rx="46" ry="18" transform="rotate(-35 54 54)"/><ellipse cx="54" cy="54" rx="46" ry="18" transform="rotate(35 54 54)"/></g></svg><h1>RONI AI</h1></div><span class="pill" id="pill">● প্রস্তুত</span></header>
 <div id="see"><button class="glass" id="cam">📷 ক্যামেরা</button><button class="glass" id="shot">🖼️ স্ক্রিনশট দেখাও</button></div>
@@ -57,6 +94,7 @@ header div{display:flex;align-items:center;gap:8px}
 </nav>
 <div id="stage"><canvas id="orb"></canvas><div id="state">অপেক্ষায়</div></div></div>
 <div id="low"><div id="news" class="glass"></div><div id="card" class="glass"></div></div>
+<div id="steps" class="glass"><strong>⚡ কাজের ধাপ</strong><div id="list">এখনো কোনো কাজ দেওয়া হয়নি।</div></div>
 <button id="live">🎙 লাইভ কথা শুরু</button>
 <form id="type"><input id="text" placeholder="অথবা লিখে বলো…" autocomplete="off"><button class="btn">➤</button></form>
 <div id="sheet" class="glass" hidden></div>
@@ -75,21 +113,23 @@ function log(who,text){add(who,text);chat=[...chat,[who,text]].slice(-60);save('
 function post(path,body){return new Promise(done=>{const id=++seq;waiting[id]=done;Android.send(id,path,JSON.stringify(body),pin)})}
 window.onResponse=(id,status,body)=>{const d=waiting[id];delete waiting[id];let data={};try{data=JSON.parse(body)}catch{}d&&d({status,data})};
 
+function step(text,icon='⏳'){const d=el('div',icon+' '+text);$('list').append(d);return (i,t)=>{d.textContent=i+' '+(t||text)}}
 async function ask(message,image){
   if(busy)return;busy=true;const my=++turn;log('তুমি',message);setMode('think');
+  $('list').textContent='';step('তোমার কথা পেলাম','✅');const sent=step('সার্ভার ও AI-এর উত্তরের অপেক্ষা');
   const {status,data}=await post('/api/command',{message,history,memory:memory.join('; '),image});
-  if(my!==turn){busy=false;return}
-  if(status!==200){busy=false;add('RONI',status===401?'PIN ঠিক হয়নি। সেটিংসে PIN দাও।':status===429?'অনেকবার ভুল PIN, পরে চেষ্টা করো।':'সার্ভারে পৌঁছানো গেল না।');stopLive();if(status===401)open_('settings');return}
-  const reply=data.reply||'ঠিক আছে।';log('RONI',reply);
+  if(my!==turn){sent('⏹','থামানো হয়েছে');busy=false;return}
+  if(status!==200){sent('❌',status===401?'PIN ঠিক হয়নি':'সার্ভার থেকে উত্তর আসেনি (কোড '+status+')');busy=false;add('RONI',status===401?'PIN ঠিক হয়নি। সেটিংসে PIN দাও।':status===429?'অনেকবার ভুল PIN, পরে চেষ্টা করো।':'সার্ভারে পৌঁছানো গেল না।');stopLive();if(status===401)open_('settings');return}
+  sent('✅','উত্তর এসেছে');const reply=data.reply||'ঠিক আছে।';log('RONI',reply);
   history=[...history,{role:'user',text:message},{role:'model',text:reply}].slice(-8);
-  if(data.action==='add_task'&&data.text){tasks.push(data.text);save('tasks',tasks);card()}
-  if(data.action==='remember'&&data.text){memory.push(data.text);save('memory',memory)}
+  if(data.action==='add_task'&&data.text){tasks.push(data.text);save('tasks',tasks);card();step('টাস্কে যোগ হয়েছে','✅')}
+  if(data.action==='remember'&&data.text){memory.push(data.text);save('memory',memory);step('মেমোরিতে রাখা হয়েছে','✅')}
   let audio='';
   if(voice!=='phone'){const v=await post('/api/tts',{text:reply,voice});audio=v.data.audio||''}
   if(my!==turn){busy=false;return}
   setMode('speak');
   window.onSpoken=()=>{window.onSpoken=null;busy=false;if(my!==turn)return;
-    if(!['reply','add_task','remember'].includes(data.action)){stopLive();Android.run(JSON.stringify(data))}
+    if(!['reply','add_task','remember'].includes(data.action)){stopLive();step('ফোনে খোলার চেষ্টা করা হলো: '+(data.target||data.action),'➡️');Android.run(JSON.stringify(data))}
     else if(live)listen();else setMode('idle')};
   Android.play(audio,reply);
 }
@@ -142,14 +182,30 @@ function draw(t){
   const speed={idle:.003,listen:.006,think:.025,speak:.01}[mode];angle+=speed;
   const pulse=mode==='speak'?.07*Math.abs(Math.sin(t/130)):mode==='listen'?level*.16:.015*Math.sin(t/600);
   const R=Math.max(10,Math.min(w,h-24)*.37)*(1+pulse),x0=w/2,y0=(h-20)/2;
-  const hue={idle:235,listen:188,think:285,speak:320}[mode];
+  const hue={idle:165,listen:188,think:45,speak:140}[mode];
   const glow=g.createRadialGradient(x0,y0,0,x0,y0,R*1.35);glow.addColorStop(0,`hsla(${hue},95%,68%,.55)`);glow.addColorStop(.5,`hsla(${hue},90%,55%,.12)`);glow.addColorStop(1,'transparent');
   g.fillStyle=glow;g.fillRect(0,0,w,h);
   for(const [x,y,z] of dots){const X=x*Math.cos(angle)-z*Math.sin(angle),Z=x*Math.sin(angle)+z*Math.cos(angle),k=(Z+2)/3;
     g.fillStyle=`hsla(${hue+y*40},95%,${60+Z*20}%,${k*k})`;g.fillRect(x0+X*R,y0+y*R,2.4*k,2.4*k)}
+  g.shadowColor='#22d3ee';g.shadowBlur=16;g.lineWidth=2;g.strokeStyle='#5eead4cc';g.beginPath();g.arc(x0,y0,R*1.28,0,7);g.stroke();
+  g.lineWidth=1;g.strokeStyle='#5eead466';g.beginPath();g.ellipse(x0,y0,R*.5,R*1.28,.5,0,7);g.stroke();
+  g.shadowColor='#facc15';g.lineWidth=1.8;g.strokeStyle='#facc15bb';g.beginPath();g.ellipse(x0,y0,R*1.26,R*.24,0,0,7);g.stroke();g.shadowBlur=0;
   g.lineWidth=1.2;for(const [tilt,sp] of [[-.45,1],[.55,-1.4]]){g.strokeStyle=`hsla(${hue+40},90%,75%,.45)`;g.beginPath();g.ellipse(x0,y0,R*1.22,R*.34,tilt,0,7);g.stroke();
     const a=angle*3*sp,ex=R*1.22*Math.cos(a),ey=R*.34*Math.sin(a);g.fillStyle='#fff';g.beginPath();g.arc(x0+ex*Math.cos(tilt)-ey*Math.sin(tilt),y0+ex*Math.sin(tilt)+ey*Math.cos(tilt),3,0,7);g.fill()}
   requestAnimationFrame(draw);
 }
 requestAnimationFrame(draw);
+
+// Light wires from each menu button into the sphere
+function wires(){
+  const mid=$('mid'),st=$('stage'),NS='http://www.w3.org/2000/svg';let s=$('wires');
+  if(!s){s=document.createElementNS(NS,'svg');s.id='wires';mid.append(s)}
+  s.textContent='';
+  const R=Math.max(10,Math.min(st.clientWidth,st.clientHeight-24)*.37),ex=st.offsetLeft+st.clientWidth/2-R*1.28,ey=st.offsetTop+(st.clientHeight-20)/2;
+  mid.querySelectorAll('nav button').forEach((b,i)=>{
+    const x=b.offsetLeft+b.offsetWidth,y=b.offsetTop+b.offsetHeight/2,m=(x+ex)/2,color=getComputedStyle(b).getPropertyValue('--c').trim();
+    for(const cls of ['base','run']){const l=document.createElementNS(NS,'path');l.setAttribute('d',`M${x} ${y}C${m} ${y} ${m} ${ey} ${ex} ${ey}`);l.setAttribute('class',cls);l.style.stroke=l.style.color=color;l.style.animationDelay=(-i*.27)+'s';s.append(l)}
+  });
+}
+wires();addEventListener('resize',wires);addEventListener('load',wires);
 </script></body></html>
