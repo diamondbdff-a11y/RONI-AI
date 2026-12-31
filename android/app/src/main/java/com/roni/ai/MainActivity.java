@@ -75,6 +75,22 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+        web.getSettings().setMediaPlaybackRequiresUserGesture(false);
+        // Lets the bundled screen show the camera during a live talk.
+        web.setWebChromeClient(new android.webkit.WebChromeClient() {
+            @Override
+            public void onPermissionRequest(android.webkit.PermissionRequest r) {
+                runOnUiThread(() -> {
+                    String video = android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE;
+                    if (java.util.Arrays.asList(r.getResources()).contains(video)
+                            && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        r.grant(new String[]{video});
+                    } else {
+                        r.deny();
+                    }
+                });
+            }
+        });
         web.addJavascriptInterface(new Bridge(), "Android");
         web.setFitsSystemWindows(true);
         setContentView(web);
@@ -89,8 +105,9 @@ public class MainActivity extends Activity {
                 @Override public void onError(String id) { js("window.onSpoken&&onSpoken()"); }
             });
         });
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA}, 1);
         }
     }
 
