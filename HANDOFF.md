@@ -28,5 +28,6 @@ approved GitHub edits, Android app with live talk, memory, tasks, open apps/sear
 5. Camera: send a photo to the AI
 6. Screen sharing
 7. Accessibility Service to tap/scroll in other apps: needs the user's explicit permission,
-   and confirmation before payments, OTP, passwords or sending messages
+   and confirmation before payments, OTP or passwords. The owner asked (2026-12-31) for messages
+  he dictates to be sent without a second confirmation
 8. Wake word / background listening

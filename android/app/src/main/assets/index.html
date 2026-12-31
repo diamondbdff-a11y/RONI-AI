@@ -210,9 +210,9 @@ window.onOpened=ok=>quick(ok?'হ্যাঁ, ঢুকে গেছি।':'�
 function next(){busy=false;if(live)listen();else setMode('idle')}
 function run(cmd){busy=true;setMode('think');Android.run(JSON.stringify(cmd))}
 window.onAuto=r=>{
-  if(r==='ready'){step('মেসেজ লেখা হয়েছে, অনুমতির অপেক্ষা','✍️');confirmSend=true;say(draft.target+'-কে লিখেছি: '+draft.text+'। পাঠাবো?',next);return}
+  if(r==='ready'){if(!draft){next();return}draft=null;step('মেসেজ লেখা হয়েছে','✍️');run({action:'send_now'});return}
   step(r==='sent'?'মেসেজ পাঠানো হয়েছে':r==='done'?'কাজ হয়েছে':r,r==='sent'||r==='done'?'✅':'❌');
-  if(r==='done')next();else say(r==='sent'?'পাঠিয়ে দিয়েছি।':r,next)};
+  if(r==='done')next();else say(r==='sent'?'হ্যাঁ, মেসেজ পাঠানো শেষ।':r,next)};
 // Phone controls and the send confirmation are decided here, without the AI.
 const words=s=>s.normalize('NFC').replace(/[,।.!?]+/g,' ').replace(/\s+/g,' ').trim();
 const YES=new RegExp('^(হ্যাঁ|হ্যা|হা|হুম|জি|আচ্ছা|ঠিক আছে|পাঠাও|পাঠিয়ে|পাঠায়|দাও|করো|yes|ok|send)( (হ্যাঁ|হ্যা|পাঠাও|পাঠিয়ে|দাও|দেও|দেন|করো|করে))*$'.normalize('NFC'),'i');
@@ -231,7 +231,7 @@ function local(m){const t=m.trim().replace(/[।.!?]+$/,'');
   const tap=t.match(/^(.+?)(?:-?এ|-?তে)? চাপ দাও$/);
   const a=/^(নিচে (যাও|স্ক্রল করো)|স্ক্রল করো)$/.test(t)?'scroll_down':/^(উপরে|ওপরে) (যাও|স্ক্রল করো)$/.test(t)?'scroll_up':/^(পেছনে|পিছনে) যাও$/.test(t)?'back':/^হোমে? যাও$/.test(t)?'home':tap?'tap':'';
   if(!a)return false;log('তুমি',m);
-  if(a==='tap'&&/send|pay|delete|পাঠা|ডিলিট|মুছ|টাকা|সেন্ড/i.test(tap[1])){say('এটা তুমি নিজে চাপো।',next);return true}
+  if(a==='tap'&&/pay|delete|ডিলিট|মুছ|টাকা/i.test(tap[1])){say('এটা তুমি নিজে চাপো।',next);return true}
   run({action:a,target:tap?tap[1]:''});return true}
 let agent=null;
 const RISK=/send|post|share|publish|upload|submit|commit|delete|remove|block|unfriend|report|confirm|accept|install|call|reset|erase|format|log ?out|sign ?out|পাঠান|পোস্ট|শেয়ার|আপলোড|মুছ|ডিলিট|ব্লক|কল|নিশ্চিত/i;
@@ -243,9 +243,10 @@ window.onScreen=async s=>{const a=agent;if(!a)return;if(s.error)return endAgent(
   if(status!==200)return endAgent('সার্ভার থেকে উত্তর আসেনি।');
   const item=(s.items||[]).find(x=>x.i===d.index),name=item?item.label||'খালি ঘর':'';
   const q={tap:item&&'"'+name+'" চাপব?',type:item&&d.text&&'"'+name+'" ঘরে লিখব: '+d.text+'। করব?',open_app:d.target&&d.target+' অ্যাপ খুলব?',scroll_down:'নিচে স্ক্রল করব?',scroll_up:'উপরে স্ক্রল করব?',back:'পেছনে যাব?'}[d.action];
-  if(!q)return endAgent(d.say||'আর এগোতে পারছি না।');
+  if(!q)return endAgent(a.sends&&d.action==='done'?'হ্যাঁ, মেসেজ পাঠানো শেষ।':d.say||'আর এগোতে পারছি না।');
   if(d.action==='tap'&&/\bpay\b|payment|send money|checkout|\bbuy\b|পেমেন্ট|টাকা|কিনুন/i.test(name))return endAgent('এটা টাকার কাজ, তুমি নিজে করো।');
   a.last=q;
+  if(d.action==='tap'&&/^(send|send message|পাঠান)$/i.test(name.trim())&&/পাঠা|পাঠিয়ে|সেন্ড|send|মেসেজ|message|চাপ/i.test(a.goal)&&(a.sends||0)<5){a.sends=(a.sends||0)+1;step('Send চাপছি','➡️');Android.run(JSON.stringify({action:'agent_do',kind:'tap',index:d.index}));return}
   if(d.action==='tap'&&(!name||RISK.test(name))&&!(item&&item.input)){a.step=d;say(q,next);return}
   if(a.done.filter(x=>x.startsWith(q)).length>=3)return endAgent('পারছি না। আর কী করব বলুন।');
   step(q.replace('?',''),'➡️');Android.run(JSON.stringify({action:'agent_do',kind:d.action,index:d.index,text:d.text,target:d.target}))};
@@ -280,7 +281,7 @@ async function ask(message,image){
 }
 function listen(){if(live&&!busy){setMode('listen');Android.listen()}}
 function stopLive(){camStop();live=false;Android.call(false);Android.stopListen();$('live').textContent='🎙 লাইভ কথা শুরু';$('live').classList.remove('on');setMode('idle')}
-function stopAll(){agent=null;turn++;confirmSend=false;busy=false;window.onSpoken=null;Android.stopVoice();stopLive()}
+function stopAll(keepDraft){if(keepDraft!==true)draft=null;agent=null;turn++;confirmSend=false;busy=false;window.onSpoken=null;Android.stopVoice();stopLive()}
 window.onSpeech=t=>{level=0;if(live)ask(t)};
 window.onPartial=t=>{if(live)$('state').textContent=t};
 window.onLevel=v=>{level=Math.max(0,Math.min(1,(v+2)/12))};
@@ -288,7 +289,7 @@ window.onSpeechError=code=>{level=0;if(!live)return;
   if(code===9){stopLive();add('RONI','মাইক্রোফোনের অনুমতি দাও।');return}
   if(code===-1){stopLive();add('RONI','এই ফোনে ভয়েস ইনপুট পাওয়া যায়নি। Google অ্যাপ চালু আছে কিনা দেখো।');return}
   setTimeout(listen,200)};
-window.onPaused=()=>stopAll();
+window.onPaused=()=>stopAll(true);
 $('code').onclick=()=>{stopAll();coding=!coding;$('code').classList.toggle('on',coding);add('RONI',coding?'কোড মোড চালু। কী কোড লাগবে লিখে বলো।':'কোড মোড বন্ধ।')};
 $('cam').onclick=()=>{stopAll();Android.pick(true)};
 $('shot').onclick=()=>{stopAll();Android.pick(false)};
