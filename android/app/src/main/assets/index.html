@@ -180,7 +180,8 @@ async function codeAsk(message){
   sent('✅','উত্তর এসেছে');const reply=data.reply||'';showCode(reply);chat=[...chat,['RONI',reply]].slice(-60);save('chat',chat);
   history=[...history,{role:'user',text:message},{role:'model',text:reply}].slice(-8);(data.proposals||[]).forEach(proposal)}
 let confirmSend=false,draft=null;
-function say(t,then){log('RONI',t);Android.status(t);setMode('speak');window.onSpoken=()=>{window.onSpoken=null;then&&then()};Android.play('',t)}
+function say(t,then){log('RONI',t);Android.status(t);setMode('speak');const my=turn,done=()=>{window.onSpoken=null;then&&then()};window.onSpoken=null;
+  (voice==='phone'?Promise.resolve(''):post('/api/tts',{text:t,voice}).then(v=>v.data.audio||'')).then(a=>{if(my!==turn)return;window.onSpoken=done;Android.play(a,t)})}
 function next(){busy=false;if(live)listen();else setMode('idle')}
 function run(cmd){busy=true;setMode('think');Android.run(JSON.stringify(cmd))}
 window.onAuto=r=>{
@@ -268,7 +269,7 @@ function open_(name){
     old.forEach(c=>{const r=el('div','','row');r.textContent=(c.find(m=>m[0]==='তুমি')||c[0])[1].slice(0,60);r.onclick=()=>{stopAll();keep();old=old.filter(x=>x!==c);save('old',old);show(c);s.hidden=true};s.append(r)})}
   if(name==='settings'){
     s.append(el('h2','⚙️ সেটিংস'),el('label','PIN'));const p=el('input');p.type='password';p.value=pin;p.oninput=()=>{pin=p.value.trim();save('pin',pin)};
-    const v=el('select');[['Aoede','👩 মেয়ে কণ্ঠ ১'],['Kore','👩 মেয়ে কণ্ঠ ২'],['Puck','👨 ছেলে কণ্ঠ'],['phone','📱 ফোনের কণ্ঠ']].forEach(([a,b])=>{const o=el('option',b);o.value=a;v.append(o)});v.value=voice;v.onchange=()=>{voice=v.value;save('voice',voice)};
+    const v=el('select');[['Aoede','👩 মেয়ে কণ্ঠ ১'],['Kore','👩 মেয়ে কণ্ঠ ২'],['Puck','👨 ছেলে কণ্ঠ'],['phone','📱 ফোনের কণ্ঠ']].forEach(([a,b])=>{const o=el('option',b);o.value=a;v.append(o)});v.value=voice;v.onchange=()=>{voice=v.value;save('voice',voice);if(avatar!=='orb'&&voice!=='phone')face(voice==='Puck'?'boy':'girl')};
     s.append(p,el('label','কণ্ঠ'),v,el('label',''))}
   s.append(close);
 }
@@ -320,9 +321,9 @@ wires();addEventListener('resize',wires);addEventListener('load',wires);
 const bust=hair=>'<svg viewBox="0 0 100 100" fill="#2dd4bf" fill-opacity=".35" stroke="#99f6e4" stroke-width="1.2"><path d="M14 100C16 76 34 72 42 68V60h16v8c8 4 26 8 28 32Z"/><ellipse cx="50" cy="43" rx="16" ry="21"/><path d="'+hair+'"/><path fill="none" d="M40 41h6M54 41h6M45 54q5 3 10 0M36 76l14 12 14-12"/></svg>';
 const FACES={girl:bust('M31 66C25 40 30 16 50 16s26 22 19 50l-8-4c8-14 6-24 2-30-8 6-18 7-27 5-2 9-1 17 3 25Z'),boy:bust('M33 40C28 22 40 17 47 19c5-6 22-3 20 6 5 3 2 11 0 15-3-10-6-10-9-13-7 6-17 4-21 2Z')};
 let avatar=load('avatar','orb');
-function face(a){avatar=a;save('avatar',a);$('av').hidden=a==='orb';c.style.visibility=a==='orb'?'visible':'hidden';$('av').innerHTML=FACES[a]||'';document.querySelectorAll('#who button').forEach(b=>b.classList.toggle('on',b.dataset.a===a))}
+function face(a){avatar=a;save('avatar',a);$('av').hidden=a==='orb';c.style.visibility=a==='orb'?'visible':'hidden';$('av').innerHTML=FACES[a]||'';document.querySelectorAll('#who button').forEach(b=>b.classList.toggle('on',b.dataset.a===a));if(Android.tone&&a!=='orb')Android.tone(a==='boy'?.7:1.15)}
 document.querySelectorAll('#who button').forEach(b=>b.onclick=()=>{const a=b.dataset.a;face(a);if(a!=='orb'&&voice!=='phone'){voice=a==='boy'?'Puck':'Aoede';save('voice',voice)}});
-face(avatar);
+face(avatar);window.onTts=()=>face(avatar);
 // Front camera runs only during a live talk; a picture is sent only when you ask it to look.
 let eye=null,eyeTurn=0;
 async function camStart(){camStop();const my=eyeTurn;try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});if(my!==eyeTurn||!live){s.getTracks().forEach(t=>t.stop());return}eye=s;$('eye').srcObject=s;$('eye').hidden=false}catch(e){add('RONI','ক্যামেরা চালু হলো না ('+e.name+')। ফোনের সেটিংস থেকে RONI AI-কে ক্যামেরার অনুমতি দিন।')}}
