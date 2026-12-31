@@ -7,9 +7,12 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
+import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.AlarmClock;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
@@ -44,6 +47,9 @@ public class MainActivity extends Activity {
     private SpeechRecognizer recognizer;
     private TextToSpeech tts;
     private MediaPlayer player;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable unmute = () -> setMuted(false);
+    private final ArrayList<Integer> muted = new ArrayList<>();
 
     @Override
     protected void onCreate(Bundle state) {
@@ -178,6 +184,7 @@ public class MainActivity extends Activity {
             @Override public void onEndOfSpeech() { }
             @Override public void onEvent(int type, Bundle b) { }
         });
+        setMuted(true);
         recognizer.startListening(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD")
@@ -194,10 +201,36 @@ public class MainActivity extends Activity {
             recognizer.destroy();
             recognizer = null;
         }
+        handler.removeCallbacks(unmute);
+        handler.postDelayed(unmute, 800);
+    }
+
+    // The system recognizer beeps on every restart; silence those streams while listening.
+    private void setMuted(boolean on) {
+        AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
+        if (on) {
+            handler.removeCallbacks(unmute);
+            for (int stream : new int[]{AudioManager.STREAM_MUSIC, AudioManager.STREAM_SYSTEM, AudioManager.STREAM_NOTIFICATION}) {
+                try {
+                    if (audio.isStreamMute(stream)) continue;
+                    audio.adjustStreamVolume(stream, AudioManager.ADJUST_MUTE, 0);
+                    muted.add(stream);
+                } catch (SecurityException ignored) { }
+            }
+        } else {
+            for (int stream : muted) {
+                try {
+                    audio.adjustStreamVolume(stream, AudioManager.ADJUST_UNMUTE, 0);
+                } catch (SecurityException ignored) { }
+            }
+            muted.clear();
+        }
     }
 
     private void speak(String audio, String text) {
         stopSpeaking();
+        handler.removeCallbacks(unmute);
+        setMuted(false);
         if (!audio.isEmpty()) {
             try {
                 File file = new File(getCacheDir(), "reply.wav");
@@ -284,6 +317,8 @@ public class MainActivity extends Activity {
     protected void onPause() {
         stopListening();
         stopSpeaking();
+        handler.removeCallbacks(unmute);
+        setMuted(false);
         js("window.onPaused&&onPaused()");
         super.onPause();
     }
