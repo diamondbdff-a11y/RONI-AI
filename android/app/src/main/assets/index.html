@@ -197,17 +197,20 @@ const YES=new RegExp('^(হ্যাঁ|হ্যা|হা|হুম|জি|আ
 const NO=/(^| )(না|নাহ|নাই|থাক|থামো|থামাও|বাদ|no|stop)( |$)/i;
 function local(m){const t=m.trim().replace(/[।.!?]+$/,'');
   if(confirmSend){log('তুমি',m);const w=words(t);
-    if(NO.test(w)){confirmSend=false;say('ঠিক আছে, পাঠাইনি।',next)}else if(YES.test(w)){confirmSend=false;run({action:'send_now'})}else say('পাঠাব? হ্যাঁ অথবা না বলো।',next);return true}
-  if(agent&&agent.step){log('তুমি',m);const w=words(t);if(!NO.test(w)&&YES.test(w)){const s=agent.step;agent.step=null;busy=true;Android.run(JSON.stringify({action:'agent_do',kind:s.action,index:s.index,text:s.text,target:s.target}))}else if(NO.test(w))endAgent('ঠিক আছে, থামলাম।');else say(agent.last+' হ্যাঁ অথবা না বলো।',next);return true}
+    if(NO.test(w)){confirmSend=false;say('ঠিক আছে, পাঠাইনি।',next)}else if(YES.test(w)){confirmSend=false;run({action:'send_now'})}else{confirmSend=false;return local(m)}return true}
+  if(agent&&agent.step){log('তুমি',m);const w=words(t);if(!NO.test(w)&&YES.test(w)){const s=agent.step;agent.step=null;busy=true;Android.run(JSON.stringify({action:'agent_do',kind:s.action,index:s.index,text:s.text,target:s.target}))}else if(NO.test(w))endAgent('ঠিক আছে, থামলাম।');else{agent=null;return local(m)}return true}
   const job=t.match(/^(?:এজেন্ট|কাজ করো)[\s:,।-]+(.+)/);
   if(job){log('তুমি',m);startAgent(job[1]);return true}
+  const APPS={'মেসেঞ্জার':'Messenger','ইউটিউব':'YouTube','ফেসবুক':'Facebook','হোয়াটসঅ্যাপ':'WhatsApp','টেলিগ্রাম':'Telegram'};
+  const n=words(t).replace(/^আচ্ছা /,''),app=Object.keys(APPS).find(k=>new RegExp('^'+k.normalize('NFC')+'(ে|এ|টা)? (যাও|খোলো|খুলো|ওপেন করো)( '+k.normalize('NFC')+')?$').test(n));
+  if(app){log('তুমি',m);Android.run(JSON.stringify({action:'open_app',target:APPS[app]}));say(app+' খুলছি।',next);return true}
   const tap=t.match(/^(.+?)(?:-?এ|-?তে)? চাপ দাও$/);
   const a=/^(নিচে (যাও|স্ক্রল করো)|স্ক্রল করো)$/.test(t)?'scroll_down':/^(উপরে|ওপরে) (যাও|স্ক্রল করো)$/.test(t)?'scroll_up':/^(পেছনে|পিছনে) যাও$/.test(t)?'back':/^হোমে? যাও$/.test(t)?'home':tap?'tap':'';
   if(!a)return false;log('তুমি',m);
   if(a==='tap'&&/send|pay|delete|পাঠা|ডিলিট|মুছ|টাকা|সেন্ড/i.test(tap[1])){say('এটা তুমি নিজে চাপো।',next);return true}
   run({action:a,target:tap?tap[1]:''});return true}
 let agent=null;
-function look(){const a=agent;setMode('think');setTimeout(()=>{if(a&&agent===a)Android.run(JSON.stringify({action:'agent_read'}))},900)}
+function look(){const a=agent;setMode('think');setTimeout(()=>{if(a&&agent===a)Android.run(JSON.stringify({action:'agent_read'}))},600)}
 function startAgent(goal){if(!live)$('live').click();Android.stopListen();agent={goal,done:[]};busy=true;look()}
 function endAgent(t){agent=null;say(t,next)}
 window.onScreen=async s=>{const a=agent;if(!a)return;if(s.error)return endAgent(s.error);
@@ -239,7 +242,7 @@ async function ask(message,image){
   window.onSpoken=()=>{window.onSpoken=null;busy=false;if(my!==turn)return;
     if(data.action==='agent'){startAgent(data.text||message);return}
     if(!['reply','add_task','remember'].includes(data.action)){if(data.action==='messenger'&&data.target&&data.text){draft=data;run(data);return}
-      step('ফোনে খোলার চেষ্টা করা হলো: '+(data.target||data.action),'➡️');Android.run(JSON.stringify(data));if(live)setTimeout(listen,1500);else setMode('idle')}
+      step('ফোনে খোলার চেষ্টা করা হলো: '+(data.target||data.action),'➡️');Android.run(JSON.stringify(data));if(live)setTimeout(listen,800);else setMode('idle')}
     else if(live)listen();else setMode('idle')};
   Android.play(audio,reply);
 }
@@ -252,7 +255,7 @@ window.onLevel=v=>{level=Math.max(0,Math.min(1,(v+2)/12))};
 window.onSpeechError=code=>{level=0;if(!live)return;
   if(code===9){stopLive();add('RONI','মাইক্রোফোনের অনুমতি দাও।');return}
   if(code===-1){stopLive();add('RONI','এই ফোনে ভয়েস ইনপুট পাওয়া যায়নি। Google অ্যাপ চালু আছে কিনা দেখো।');return}
-  setTimeout(listen,700)};
+  setTimeout(listen,200)};
 window.onPaused=()=>stopAll();
 $('code').onclick=()=>{stopAll();coding=!coding;$('code').classList.toggle('on',coding);add('RONI',coding?'কোড মোড চালু। কী কোড লাগবে লিখে বলো।':'কোড মোড বন্ধ।')};
 $('cam').onclick=()=>{stopAll();Android.pick(true)};
@@ -324,8 +327,10 @@ wires();addEventListener('resize',wires);addEventListener('load',wires);
 const bust=hair=>'<svg viewBox="0 0 100 100" fill="#2dd4bf" fill-opacity=".35" stroke="#99f6e4" stroke-width="1.2"><path d="M14 100C16 76 34 72 42 68V60h16v8c8 4 26 8 28 32Z"/><ellipse cx="50" cy="43" rx="16" ry="21"/><path d="'+hair+'"/><path fill="none" d="M40 41h6M54 41h6M45 54q5 3 10 0M36 76l14 12 14-12"/></svg>';
 const FACES={girl:bust('M31 66C25 40 30 16 50 16s26 22 19 50l-8-4c8-14 6-24 2-30-8 6-18 7-27 5-2 9-1 17 3 25Z'),boy:bust('M33 40C28 22 40 17 47 19c5-6 22-3 20 6 5 3 2 11 0 15-3-10-6-10-9-13-7 6-17 4-21 2Z')};
 let avatar=load('avatar','orb');
-function face(a){avatar=a;save('avatar',a);$('av').hidden=a==='orb';c.style.visibility=a==='orb'?'visible':'hidden';$('av').innerHTML=FACES[a]||'';document.querySelectorAll('#who button').forEach(b=>b.classList.toggle('on',b.dataset.a===a));if(Android.tone&&a!=='orb')Android.tone(a==='boy'?.7:1.15)}
+function face(a){avatar=a;save('avatar',a);$('av').hidden=a==='orb';c.style.visibility=a==='orb'?'visible':'hidden';$('av').innerHTML=FACES[a]||'';document.querySelectorAll('#who button').forEach(b=>b.classList.toggle('on',b.dataset.a===a));if(Android.tone&&a!=='orb')Android.tone(a==='boy'?.75:1.4)}
 document.querySelectorAll('#who button').forEach(b=>b.onclick=()=>{const a=b.dataset.a;face(a);if(a!=='orb'&&voice!=='phone'){voice=a==='boy'?'Puck':'Aoede';save('voice',voice)}});
+if(!load('onevoice',false)){voice='phone';save('voice',voice);save('onevoice',true)}
+setTimeout(()=>post('/api/wake',{}),300);setInterval(()=>{if(live)post('/api/wake',{})},480000);
 face(avatar);window.onTts=()=>face(avatar);
 // Front camera runs only during a live talk; a picture is sent only when you ask it to look.
 let eye=null,eyeTurn=0;
