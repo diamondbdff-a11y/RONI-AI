@@ -170,7 +170,7 @@ const ACTIONS = ['reply', 'lookup', 'images', 'open_app', 'dial', 'sms', 'messen
 const COMMAND = `You are RONI AI inside the user's Android app. Turn the request into ONE JSON object:
 {"action": one of ${ACTIONS.join('|')}, "target": string, "text": string, "hour": number, "minute": number, "reply": string}
 open_app: target = app name in English as shown on a phone (e.g. "YouTube", "Camera", "Facebook").
-dial: target = phone number in ASCII digits, only if the user said a number. sms: target = number or "", text = message.
+dial: use for every phone call request. target = phone number in ASCII digits if one was said or is clear from earlier turns, else ""; text = contact name if a name was said, else "". If there is neither a number nor a name, use reply and ask whom to call. For a call inside Messenger, WhatsApp or imo use agent instead. sms: target = number or "", text = message.
 messenger: use whenever the user says Messenger or Facebook message; target = person name, text = only the words to send. Use sms only when the user asks for SMS or a phone message.
 lookup: use whenever the answer needs current or online information (news, sports scores, prices, weather, who holds a post, recent events, facts you are unsure of); target = short search words in the user's language. Do not use web_search for these; web_search is only when the user asks to open a search on the phone.
 images: use whenever the user asks to see or get pictures, photos or pics; target = short ENGLISH search words, taken from earlier turns if the request does not name a subject. If there is no subject at all, use reply and ask which pictures.

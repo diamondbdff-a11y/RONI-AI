@@ -246,6 +246,7 @@ window.onScreen=async s=>{const a=agent;if(!a)return;if(s.error)return endAgent(
   if(!q)return endAgent(a.sends&&d.action==='done'?'হ্যাঁ, মেসেজ পাঠানো শেষ।':d.say||'আর এগোতে পারছি না।');
   if(d.action==='tap'&&/\bpay\b|payment|send money|checkout|\bbuy\b|পেমেন্ট|টাকা|কিনুন/i.test(name))return endAgent('এটা টাকার কাজ, তুমি নিজে করো।');
   a.last=q;
+  if(d.action==='tap'&&/^(call|dial|voice call|audio call|start voice call|start audio call|কল|কল করুন|ডায়াল)( sim ?[12])?$/i.test(name.trim())&&/কল|ফোন|call/i.test(a.goal)){step('কল দিচ্ছি','📞');Android.run(JSON.stringify({action:'agent_do',kind:'tap',index:d.index}));agent=null;busy=false;if(live)listen();return}
   if(d.action==='tap'&&/^(send|send message|পাঠান)$/i.test(name.trim())&&/পাঠা|পাঠিয়ে|সেন্ড|send|মেসেজ|message|চাপ/i.test(a.goal)&&(a.sends||0)<5){a.sends=(a.sends||0)+1;step('Send চাপছি','➡️');Android.run(JSON.stringify({action:'agent_do',kind:'tap',index:d.index}));return}
   if(d.action==='tap'&&(!name||RISK.test(name))&&!(item&&item.input)){a.step=d;say(q,next);return}
   if(a.done.filter(x=>x.startsWith(q)).length>=(d.action.startsWith('scroll')?10:3))return endAgent('পারছি না। আর কী করব বলুন।');
@@ -264,6 +265,7 @@ async function ask(message,image){
   history=[...history,{role:'user',text:message},{role:'model',text:reply}].slice(-8);
   if(data.action==='add_task'&&data.text){tasks.push(data.text);save('tasks',tasks);card();step('টাস্কে যোগ হয়েছে','✅')}
   if(data.action==='remember'&&data.text){memory.push(data.text);save('memory',memory);step('মেমোরিতে রাখা হয়েছে','✅')}
+  if(data.action==='dial'&&(data.target||data.text)){quick('হ্যাঁ, কল দিচ্ছি।');startAgent(data.target?'কল দাও: ডায়ালারে '+data.target+' নম্বর বসানো আছে, কল বাটনে চাপ দাও':'ফোন করো '+data.text+'-কে: ডায়ালার খোলা আছে, নাম খুঁজে কল বাটনে চাপ দাও');Android.run(JSON.stringify({action:'dial',target:data.target||''}));return}
   if(data.action==='open_app'&&data.target){Android.run(JSON.stringify(data));return}
   if(data.action==='agent'){quick('হ্যাঁ, করছি।');startAgent(data.text||message);return}
   if(data.action==='messenger'&&data.target&&data.text){draft=data;quick('হ্যাঁ, লিখছি।');run(data);return}
