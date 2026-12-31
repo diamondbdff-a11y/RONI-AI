@@ -61,6 +61,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        current = this;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setStatusBarColor(Color.parseColor("#05060F"));
         web = new WebView(this);
@@ -164,6 +165,11 @@ public class MainActivity extends Activity {
     }
 
     private boolean inCall, front = true;
+    static MainActivity current;
+
+    void endCall() {
+        js("stopAll()");
+    }
 
     private void setCall(boolean on) {
         inCall = on;
@@ -190,6 +196,11 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
+        @JavascriptInterface
+        public void status(String text) {
+            runOnUiThread(() -> CallService.show(text));
+        }
+
         // Saves generated code into the phone's Download folder.
         @JavascriptInterface
         public void save(String name, String text) {
@@ -390,13 +401,44 @@ public class MainActivity extends Activity {
     }
 
     // Calls and messages are only filled in; the user presses the final button.
+    private void report(String result) {
+        js("onAuto(" + JSONObject.quote(result) + ")");
+    }
+
+    private boolean needAccess() {
+        if (AutoService.instance != null) return false;
+        toast("Accessibility-তে RONI AI চালু করো।");
+        startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        return true;
+    }
+
     private void perform(JSONObject cmd) {
         String target = cmd.optString("target");
         Intent i = null;
-        switch (cmd.optString("action")) {
+        String action = cmd.optString("action");
+        if (action.matches("home|back|tap|scroll_up|scroll_down|send_now")) {
+            if (needAccess()) report("অনুমতি নেই");
+            else if (action.equals("send_now")) AutoService.instance.send(this::report);
+            else report(AutoService.instance.command(action, target) ? "done" : "করা গেল না");
+            return;
+        }
+        if (action.equals("messenger") && !target.isEmpty() && !cmd.optString("text").isEmpty()) {
+            Intent app = findApp("Messenger");
+            if (app == null || needAccess()) { report("মেসেঞ্জার বা অনুমতি নেই"); return; }
+            startActivity(app.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK | Intent.FLAG_ACTIVITY_NEW_TASK));
+            AutoService.instance.compose(target, cmd.optString("text"), this::report);
+            return;
+        }
+        switch (action) {
             case "open_app":
                 i = findApp(target);
                 if (i == null) toast("অ্যাপ পাওয়া যায়নি: " + target);
+                break;
+            case "messenger":
+                i = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, cmd.optString("text")).setPackage("com.facebook.orca");
+                if (cmd.optString("text").isEmpty()) i = findApp("Messenger");
+                else toast(target + " বেছে নিয়ে Send চাপো।");
                 break;
             case "dial":
                 i = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(target)));
@@ -459,6 +501,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         setCall(false);
+        current = null;
         stopListening();
         stopSpeaking();
         if (tts != null) tts.shutdown();
