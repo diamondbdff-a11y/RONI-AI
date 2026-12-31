@@ -199,7 +199,7 @@ $('code').onclick=()=>{stopAll();coding=!coding;$('code').classList.toggle('on',
 $('cam').onclick=()=>{stopAll();Android.pick(true)};
 $('shot').onclick=()=>{stopAll();Android.pick(false)};
 window.onImage=b=>{const t=$('text').value.trim()||'এই ছবিতে কী আছে? বুঝিয়ে বলো।';$('text').value='';ask(t,b)};
-$('live').onclick=()=>{if(live)return stopAll();stopAll();live=true;Android.call(true);$('live').textContent='⏹ থামাও';$('live').classList.add('on');listen()};
+$('live').onclick=()=>{if(live)return stopAll();const c=confirmSend;stopAll();confirmSend=c;live=true;Android.call(true);$('live').textContent='⏹ থামাও';$('live').classList.add('on');listen()};
 $('type').onsubmit=e=>{e.preventDefault();const t=$('text').value.trim();if(!t||busy)return;$('text').value='';$('text').blur();Android.stopListen();ask(t)};
 
 function el(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
