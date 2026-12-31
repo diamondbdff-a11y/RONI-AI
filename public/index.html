@@ -28,7 +28,7 @@
     </section>
     <section class="chat-card">
       <div class="chat-head"><div><b>AI Assistant</b><small><span class="live"></span> Online</small></div><button id="clear" class="icon-btn" title="Clear chat">↺</button></div>
-      <div class="call-bar"><button type="button" id="call" class="call-btn">📞 কল করো</button><span id="callState"></span></div>
+      <div class="call-bar"><button type="button" id="call" class="call-btn">📞 কল করো</button><button type="button" id="codeMode" class="code-btn">&lt;/&gt; কোডিং মোড</button><span id="callState"></span></div>
       <div id="messages" class="messages"><div class="msg assistant"><div class="msg-icon">R</div><div><b>RONI AI</b><p>হ্যালো! আমি RONI AI। কী করতে চাও, বাংলায় লিখে বলো।</p></div></div></div>
       <form id="chatForm" class="composer"><button type="button" id="mic" class="mic" title="Voice input">🎙</button><input id="prompt" autocomplete="off" placeholder="এখানে তোমার নির্দেশ লিখো…" aria-label="Message"><button class="send" type="submit">পাঠাও <span>➤</span></button></form>
       <div class="hint">গুরুত্বপূর্ণ কাজের আগে সবসময় যাচাই ও অনুমতি প্রয়োজন</div>
@@ -36,5 +36,6 @@
     <footer>RONI AI <span>•</span> Built for a safer, smarter Android experience</footer>
   </main>
 </div>
+<div id="lock" class="lock" hidden><form id="lockForm"><div class="logo">R</div><b>RONI AI</b><p>PIN দিয়ে খোলো</p><input id="pin" type="password" autocomplete="current-password" aria-label="PIN"><button type="submit">আনলক</button><small id="lockError"></small></form></div>
 <script src="/app.js"></script>
 </body></html>
