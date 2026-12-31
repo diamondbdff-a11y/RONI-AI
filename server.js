@@ -163,11 +163,12 @@ async function tts(text, voice) {
 let voiceHits = [];
 
 // Turns a spoken request into one phone action for the Android app.
-const ACTIONS = ['reply', 'open_app', 'dial', 'sms', 'youtube', 'web_search', 'map', 'alarm', 'add_task', 'remember'];
+const ACTIONS = ['reply', 'open_app', 'dial', 'sms', 'messenger', 'youtube', 'web_search', 'map', 'alarm', 'add_task', 'remember'];
 const COMMAND = `You are RONI AI inside the user's Android app. Turn the request into ONE JSON object:
 {"action": one of ${ACTIONS.join('|')}, "target": string, "text": string, "hour": number, "minute": number, "reply": string}
 open_app: target = app name in English as shown on a phone (e.g. "YouTube", "Camera", "Facebook").
 dial: target = phone number in ASCII digits, only if the user said a number. sms: target = number or "", text = message.
+messenger: use whenever the user says Messenger or Facebook message; target = person name, text = only the words to send. Use sms only when the user asks for SMS or a phone message.
 youtube, web_search, map: target = the search words. alarm: hour (0-23) and minute.
 reply: a short answer in the user's language, saying what you are opening, never claiming a call or message was sent.
 add_task: text = the task to put on the in-app list. remember: text = the fact the user asked you to remember.
