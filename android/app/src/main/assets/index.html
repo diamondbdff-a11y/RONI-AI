@@ -157,11 +157,26 @@ window.onAuto=r=>{
 // Phone controls and the send confirmation are decided here, without the AI.
 function local(m){const t=m.trim().replace(/[।.!?]+$/,'');
   if(confirmSend){confirmSend=false;log('তুমি',m);if(/^(হ্যাঁ|হ্যা|হা|পাঠাও|yes|send)( পাঠাও| দাও)?$/i.test(t))run({action:'send_now'});else say('ঠিক আছে, পাঠাইনি।',next);return true}
+  if(agent&&agent.step){log('তুমি',m);if(/^(হ্যাঁ|হ্যা|হা|yes|করো)( করো| দাও)?$/i.test(t)){const s=agent.step;agent.step=null;busy=true;Android.run(JSON.stringify({action:'agent_do',kind:s.action,index:s.index,text:s.text,target:s.target}))}else endAgent('ঠিক আছে, থামলাম।');return true}
+  const job=t.match(/^(?:এজেন্ট|কাজ করো)[\s:,।-]+(.+)/);
+  if(job){log('তুমি',m);if(!live)$('live').click();Android.stopListen();agent={goal:job[1],done:[]};busy=true;look();return true}
   const tap=t.match(/^(.+?)(?:-?এ|-?তে)? চাপ দাও$/);
   const a=/^(নিচে (যাও|স্ক্রল করো)|স্ক্রল করো)$/.test(t)?'scroll_down':/^(উপরে|ওপরে) (যাও|স্ক্রল করো)$/.test(t)?'scroll_up':/^(পেছনে|পিছনে) যাও$/.test(t)?'back':/^হোমে? যাও$/.test(t)?'home':tap?'tap':'';
   if(!a)return false;log('তুমি',m);
   if(a==='tap'&&/send|pay|delete|পাঠা|ডিলিট|মুছ|টাকা|সেন্ড/i.test(tap[1])){say('এটা তুমি নিজে চাপো।',next);return true}
   run({action:a,target:tap?tap[1]:''});return true}
+let agent=null;
+function look(){const a=agent;setMode('think');setTimeout(()=>{if(a&&agent===a)Android.run(JSON.stringify({action:'agent_read'}))},1500)}
+function endAgent(t){agent=null;say(t,next)}
+window.onScreen=async s=>{const a=agent;if(!a)return;if(s.error)return endAgent(s.error);
+  const {status,data:d}=await post('/api/agent',{goal:a.goal,screen:s,done:a.done});if(agent!==a)return;
+  if(status!==200)return endAgent('সার্ভার থেকে উত্তর আসেনি।');
+  const item=(s.items||[]).find(x=>x.i===d.index),name=item?item.label||'খালি ঘর':'';
+  const q={tap:item&&'"'+name+'" চাপব?',type:item&&d.text&&'"'+name+'" ঘরে লিখব: '+d.text+'। করব?',open_app:d.target&&d.target+' অ্যাপ খুলব?',scroll_down:'নিচে স্ক্রল করব?',scroll_up:'উপরে স্ক্রল করব?',back:'পেছনে যাব?'}[d.action];
+  if(!q)return endAgent(d.say||'আর এগোতে পারছি না।');
+  if(d.action==='tap'&&/\bpay\b|payment|send money|checkout|\bbuy\b|পেমেন্ট|টাকা|কিনুন/i.test(name))return endAgent('এটা টাকার কাজ, তুমি নিজে করো।');
+  a.step=d;a.last=q;say((d.say?d.say+' ':'')+q,next)};
+window.onActed=r=>{const a=agent;if(!a)return;a.done.push(a.last+' → '+r);if(a.done.length>=20)return endAgent('অনেক ধাপ হয়ে গেছে, থামলাম।');look()};
 async function ask(message,image){
   if(!image&&!busy&&local(message))return;
   if(!image&&(coding||/কোড|html|এইচটিএমএল|এইচডিএমএল|ওয়েবসাইট/i.test(message)))return codeAsk(message);
@@ -186,7 +201,7 @@ async function ask(message,image){
 }
 function listen(){if(live&&!busy){setMode('listen');Android.listen()}}
 function stopLive(){live=false;Android.call(false);Android.stopListen();$('live').textContent='🎙 লাইভ কথা শুরু';$('live').classList.remove('on');setMode('idle')}
-function stopAll(){turn++;confirmSend=false;busy=false;window.onSpoken=null;Android.stopVoice();stopLive()}
+function stopAll(){agent=null;turn++;confirmSend=false;busy=false;window.onSpoken=null;Android.stopVoice();stopLive()}
 window.onSpeech=t=>{level=0;if(live)ask(t)};
 window.onPartial=t=>{if(live)$('state').textContent=t};
 window.onLevel=v=>{level=Math.max(0,Math.min(1,(v+2)/12))};
