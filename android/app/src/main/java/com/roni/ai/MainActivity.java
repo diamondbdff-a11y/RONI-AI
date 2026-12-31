@@ -163,7 +163,38 @@ public class MainActivity extends Activity {
         return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
     }
 
+    private boolean inCall, front = true;
+
+    private void setCall(boolean on) {
+        inCall = on;
+        Intent service = new Intent(this, CallService.class);
+        if (!on) { stopService(service); return; }
+        if (android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
+        if (!android.provider.Settings.canDrawOverlays(this)) {
+            toast("RONI AI-কে অন্য অ্যাপের ওপরে দেখানোর অনুমতি দাও, তারপর আবার কল শুরু করো।");
+            startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName())));
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(service);
+        else startService(service);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        front = true;
+    }
+
     private class Bridge {
+        @JavascriptInterface
+        public void call(boolean on) {
+            runOnUiThread(() -> setCall(on));
+        }
+
         @JavascriptInterface
         public void pick(boolean camera) {
             runOnUiThread(() -> openImage(camera));
@@ -288,7 +319,7 @@ public class MainActivity extends Activity {
             handler.removeCallbacks(unmute);
             for (int stream : new int[]{AudioManager.STREAM_MUSIC, AudioManager.STREAM_SYSTEM, AudioManager.STREAM_NOTIFICATION}) {
                 try {
-                    if (audio.isStreamMute(stream)) continue;
+                    if (audio.isStreamMute(stream) || (!front && stream == AudioManager.STREAM_MUSIC)) continue;
                     audio.adjustStreamVolume(stream, AudioManager.ADJUST_MUTE, 0);
                     muted.add(stream);
                 } catch (SecurityException ignored) { }
@@ -391,16 +422,21 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
-        stopListening();
-        stopSpeaking();
-        handler.removeCallbacks(unmute);
-        setMuted(false);
-        js("window.onPaused&&onPaused()");
+        front = false;
+        // During a call, keep listening and speaking while another app is on screen.
+        if (!inCall) {
+            stopListening();
+            stopSpeaking();
+            handler.removeCallbacks(unmute);
+            setMuted(false);
+            js("window.onPaused&&onPaused()");
+        }
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
+        setCall(false);
         stopListening();
         stopSpeaking();
         if (tts != null) tts.shutdown();
