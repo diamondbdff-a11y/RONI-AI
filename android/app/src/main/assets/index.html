@@ -41,8 +41,12 @@ header div{display:flex;align-items:center;gap:8px}
 #news strong{display:block;color:#a5f3fc;margin-bottom:4px}
 #news div{margin-bottom:6px}
 #low{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#see{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#see button{padding:11px;color:#c7d2fe;font-size:13px;border-color:#67e8f966}
+#feed{height:19vh}
 </style></head><body>
 <header><div><svg width="30" height="30" viewBox="0 0 108 108"><circle cx="54" cy="54" r="20" fill="#67e8f9"/><g fill="none" stroke="#a78bfa" stroke-width="7"><ellipse cx="54" cy="54" rx="46" ry="18" transform="rotate(-35 54 54)"/><ellipse cx="54" cy="54" rx="46" ry="18" transform="rotate(35 54 54)"/></g></svg><h1>RONI AI</h1></div><span class="pill" id="pill">● প্রস্তুত</span></header>
+<div id="see"><button class="glass" id="cam">📷 ক্যামেরা</button><button class="glass" id="shot">🖼️ স্ক্রিনশট দেখাও</button></div>
 <div id="feed" class="glass"><div><small>RONI</small>আসসালামু আলাইকুম! নিচের বাটন চেপে কথা বলো।</div></div>
 <div id="mid"><nav>
  <button class="glass" data-s="history"><b>💬</b>হিস্টরি</button>
@@ -71,9 +75,9 @@ function log(who,text){add(who,text);chat=[...chat,[who,text]].slice(-60);save('
 function post(path,body){return new Promise(done=>{const id=++seq;waiting[id]=done;Android.send(id,path,JSON.stringify(body),pin)})}
 window.onResponse=(id,status,body)=>{const d=waiting[id];delete waiting[id];let data={};try{data=JSON.parse(body)}catch{}d&&d({status,data})};
 
-async function ask(message){
+async function ask(message,image){
   if(busy)return;busy=true;const my=++turn;log('তুমি',message);setMode('think');
-  const {status,data}=await post('/api/command',{message,history,memory:memory.join('; ')});
+  const {status,data}=await post('/api/command',{message,history,memory:memory.join('; '),image});
   if(my!==turn){busy=false;return}
   if(status!==200){busy=false;add('RONI',status===401?'PIN ঠিক হয়নি। সেটিংসে PIN দাও।':status===429?'অনেকবার ভুল PIN, পরে চেষ্টা করো।':'সার্ভারে পৌঁছানো গেল না।');stopLive();if(status===401)open_('settings');return}
   const reply=data.reply||'ঠিক আছে।';log('RONI',reply);
@@ -100,6 +104,9 @@ window.onSpeechError=code=>{level=0;if(!live)return;
   if(code===-1){stopLive();add('RONI','এই ফোনে ভয়েস ইনপুট পাওয়া যায়নি। Google অ্যাপ চালু আছে কিনা দেখো।');return}
   setTimeout(listen,700)};
 window.onPaused=()=>stopAll();
+$('cam').onclick=()=>{stopAll();Android.pick(true)};
+$('shot').onclick=()=>{stopAll();Android.pick(false)};
+window.onImage=b=>{const t=$('text').value.trim()||'এই ছবিতে কী আছে? বুঝিয়ে বলো।';$('text').value='';ask(t,b)};
 $('live').onclick=()=>{if(live)return stopAll();stopAll();live=true;$('live').textContent='⏹ থামাও';$('live').classList.add('on');listen()};
 $('type').onsubmit=e=>{e.preventDefault();const t=$('text').value.trim();if(!t||busy)return;$('text').value='';$('text').blur();Android.stopListen();ask(t)};
 
