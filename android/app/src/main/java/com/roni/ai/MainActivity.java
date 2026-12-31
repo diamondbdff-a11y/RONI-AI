@@ -442,7 +442,7 @@ public class MainActivity extends Activity {
         String action = cmd.optString("action");
         if (action.equals("agent_read")) {
             if (needAccess()) js("onScreen({error:'Accessibility চালু করে আবার বলো।'})");
-            else js("onScreen(" + AutoService.instance.screen() + ")");
+            else readScreen(10);
             return;
         }
         if (action.equals("agent_do")) {
@@ -477,9 +477,13 @@ public class MainActivity extends Activity {
         }
         switch (action) {
             case "open_app":
-                i = findApp(target);
-                if (i == null) toast("অ্যাপ পাওয়া যায়নি: " + target);
-                break;
+                boolean opened = false;
+                try {
+                    Intent app = findApp(target);
+                    if (app != null) { startActivity(app); opened = true; }
+                } catch (Exception ignored) { }
+                js("window.onOpened&&onOpened(" + opened + ")");
+                return;
             case "messenger":
                 i = new Intent(Intent.ACTION_SEND).setType("text/plain")
                         .putExtra(Intent.EXTRA_TEXT, cmd.optString("text")).setPackage("com.facebook.orca");
@@ -511,6 +515,16 @@ public class MainActivity extends Activity {
                 break;
         }
         if (i != null) startActivity(i);
+    }
+
+    private void readScreen(int tries) {
+        if (AutoService.instance == null) { js("onScreen({error:'Accessibility চালু করে আবার বলো।'})"); return; }
+        JSONObject screen = AutoService.instance.screen();
+        if (tries > 0 && screen.optString("error").equals("স্ক্রিন পড়তে পারিনি।")) {
+            handler.postDelayed(() -> readScreen(tries - 1), 500);
+        } else {
+            js("onScreen(" + screen + ")");
+        }
     }
 
     private Intent findApp(String name) {
