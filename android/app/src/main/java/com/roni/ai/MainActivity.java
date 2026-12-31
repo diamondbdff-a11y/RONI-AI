@@ -1,24 +1,28 @@
 package com.roni.ai;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.SearchManager;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.AlarmClock;
+import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
-import android.text.InputType;
+import android.speech.tts.UtteranceProgressListener;
 import android.util.Base64;
-import android.view.Gravity;
-import android.widget.Button;
-import android.widget.EditText;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Toast;
 
 import org.json.JSONObject;
 
@@ -36,119 +40,165 @@ import java.util.Scanner;
 
 public class MainActivity extends Activity {
     private static final String SERVER = "https://roni-ai.onrender.com";
-    private static final int LISTEN = 1;
-    private TextView log;
-    private EditText pin;
+    private WebView web;
+    private SpeechRecognizer recognizer;
     private TextToSpeech tts;
     private MediaPlayer player;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setPadding(40, 90, 40, 60);
-        root.setBackgroundColor(Color.parseColor("#080D1B"));
-
-        TextView title = new TextView(this);
-        title.setText("RONI AI");
-        title.setTextSize(30);
-        title.setTextColor(Color.WHITE);
-        title.setGravity(Gravity.CENTER);
-        root.addView(title);
-
-        pin = new EditText(this);
-        pin.setHint("তোমার PIN");
-        pin.setTextColor(Color.WHITE);
-        pin.setHintTextColor(Color.GRAY);
-        pin.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        pin.setText(getPreferences(MODE_PRIVATE).getString("pin", ""));
-        root.addView(pin, new LinearLayout.LayoutParams(-1, -2));
-
-        ScrollView scroll = new ScrollView(this);
-        log = new TextView(this);
-        log.setTextSize(18);
-        log.setTextColor(Color.parseColor("#D7E6FF"));
-        log.setText("মাইক চেপে বলো। যেমন: \"ইউটিউব খোলো\"");
-        scroll.addView(log);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        Button mic = new Button(this);
-        mic.setText("🎙 বলো");
-        mic.setTextSize(22);
-        mic.setOnClickListener(v -> listen());
-        root.addView(mic, new LinearLayout.LayoutParams(-1, 200));
-        setContentView(root);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().setStatusBarColor(Color.parseColor("#05060F"));
+        web = new WebView(this);
+        web.setBackgroundColor(Color.parseColor("#05060F"));
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setDomStorageEnabled(true);
+        // The bridge is only for the bundled screen; never navigate anywhere else.
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                return true;
+            }
+        });
+        web.addJavascriptInterface(new Bridge(), "Android");
+        web.setFitsSystemWindows(true);
+        setContentView(web);
+        web.loadUrl("file:///android_asset/index.html");
 
         tts = new TextToSpeech(this, status -> {
-            if (status == TextToSpeech.SUCCESS) tts.setLanguage(new Locale("bn", "BD"));
+            if (status != TextToSpeech.SUCCESS) return;
+            tts.setLanguage(new Locale("bn", "BD"));
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override public void onStart(String id) { }
+                @Override public void onDone(String id) { js("window.onSpoken&&onSpoken()"); }
+                @Override public void onError(String id) { js("window.onSpoken&&onSpoken()"); }
+            });
+        });
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
+        }
+    }
+
+    private void js(String code) {
+        runOnUiThread(() -> {
+            if (web != null) web.evaluateJavascript(code, null);
         });
     }
 
-    private void listen() {
-        getPreferences(MODE_PRIVATE).edit().putString("pin", pin.getText().toString()).apply();
-        stopVoice();
-        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD");
-        try {
-            startActivityForResult(i, LISTEN);
-        } catch (Exception e) {
-            show("এই ফোনে ভয়েস ইনপুট পাওয়া যায়নি। Google অ্যাপ চালু আছে কিনা দেখো।");
-        }
-    }
-
-    @Override
-    protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request, result, data);
-        if (request != LISTEN || result != RESULT_OK || data == null) return;
-        ArrayList<String> words = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-        if (words == null || words.isEmpty()) return;
-        String said = words.get(0);
-        String code = pin.getText().toString();
-        show("তুমি: " + said);
-        new Thread(() -> {
-            try {
-                JSONObject cmd = post("/api/command", new JSONObject().put("message", said), code);
-                String reply = cmd.optString("reply");
-                String audio = null;
+    private class Bridge {
+        @JavascriptInterface
+        public void send(int id, String path, String body, String pin) {
+            new Thread(() -> {
+                int status = 0;
+                String text = "";
                 try {
-                    JSONObject voice = post("/api/tts", new JSONObject().put("text", reply).put("voice", "Aoede"), code);
-                    if (!voice.isNull("audio")) audio = voice.optString("audio", null);
-                } catch (Exception ignored) { }
-                String sound = audio;
-                runOnUiThread(() -> {
-                    show("RONI: " + reply);
-                    speak(reply, sound, () -> run(cmd));
-                });
-            } catch (Exception e) {
-                runOnUiThread(() -> show("সমস্যা: " + e.getMessage()));
+                    HttpURLConnection c = (HttpURLConnection) new URL(SERVER + path).openConnection();
+                    c.setConnectTimeout(70000);
+                    c.setReadTimeout(70000);
+                    c.setRequestMethod("POST");
+                    c.setDoOutput(true);
+                    c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                    c.setRequestProperty("x-app-pin", URLEncoder.encode(pin, "UTF-8").replace("+", "%20"));
+                    try (OutputStream out = c.getOutputStream()) {
+                        out.write(body.getBytes(StandardCharsets.UTF_8));
+                    }
+                    status = c.getResponseCode();
+                    if (status == 200) {
+                        try (InputStream in = c.getInputStream(); Scanner s = new Scanner(in, "UTF-8")) {
+                            text = s.useDelimiter("\\A").next();
+                        }
+                    }
+                } catch (Exception e) {
+                    status = 0;
+                }
+                js("onResponse(" + id + "," + status + "," + JSONObject.quote(text) + ")");
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void listen() {
+            runOnUiThread(MainActivity.this::startListening);
+        }
+
+        @JavascriptInterface
+        public void stopListen() {
+            runOnUiThread(MainActivity.this::stopListening);
+        }
+
+        @JavascriptInterface
+        public void play(String audio, String text) {
+            runOnUiThread(() -> speak(audio, text));
+        }
+
+        @JavascriptInterface
+        public void stopVoice() {
+            runOnUiThread(MainActivity.this::stopSpeaking);
+        }
+
+        @JavascriptInterface
+        public void run(String command) {
+            runOnUiThread(() -> {
+                try {
+                    perform(new JSONObject(command));
+                } catch (Exception e) {
+                    toast("এই কাজটা এই ফোনে খোলা গেল না।");
+                }
+            });
+        }
+    }
+
+    private void startListening() {
+        stopListening();
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
+            js("onSpeechError(9)");
+            return;
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            js("onSpeechError(-1)");
+            return;
+        }
+        recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+        recognizer.setRecognitionListener(new RecognitionListener() {
+            @Override public void onResults(Bundle b) {
+                String said = first(b);
+                if (said.isEmpty()) js("onSpeechError(7)");
+                else js("onSpeech(" + JSONObject.quote(said) + ")");
             }
-        }).start();
+            @Override public void onPartialResults(Bundle b) {
+                String said = first(b);
+                if (!said.isEmpty()) js("onPartial(" + JSONObject.quote(said) + ")");
+            }
+            @Override public void onError(int error) { js("onSpeechError(" + error + ")"); }
+            @Override public void onRmsChanged(float rms) { js("onLevel(" + (int) rms + ")"); }
+            @Override public void onReadyForSpeech(Bundle b) { }
+            @Override public void onBeginningOfSpeech() { }
+            @Override public void onBufferReceived(byte[] b) { }
+            @Override public void onEndOfSpeech() { }
+            @Override public void onEvent(int type, Bundle b) { }
+        });
+        recognizer.startListening(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD")
+                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true));
     }
 
-    private JSONObject post(String path, JSONObject body, String code) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(SERVER + path).openConnection();
-        c.setConnectTimeout(70000);
-        c.setReadTimeout(70000);
-        c.setRequestMethod("POST");
-        c.setDoOutput(true);
-        c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-        c.setRequestProperty("x-app-pin", URLEncoder.encode(code, "UTF-8").replace("+", "%20"));
-        try (OutputStream out = c.getOutputStream()) {
-            out.write(body.toString().getBytes(StandardCharsets.UTF_8));
-        }
-        if (c.getResponseCode() == 401) throw new Exception("PIN ঠিক হয়নি");
-        if (c.getResponseCode() != 200) throw new Exception("সার্ভার error " + c.getResponseCode());
-        try (InputStream in = c.getInputStream(); Scanner s = new Scanner(in, "UTF-8")) {
-            return new JSONObject(s.useDelimiter("\\A").next());
+    private static String first(Bundle b) {
+        ArrayList<String> words = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+        return words == null || words.isEmpty() ? "" : words.get(0);
+    }
+
+    private void stopListening() {
+        if (recognizer != null) {
+            recognizer.destroy();
+            recognizer = null;
         }
     }
 
-    private void speak(String text, String audio, Runnable after) {
-        stopVoice();
-        if (audio != null) {
+    private void speak(String audio, String text) {
+        stopSpeaking();
+        if (!audio.isEmpty()) {
             try {
                 File file = new File(getCacheDir(), "reply.wav");
                 try (FileOutputStream out = new FileOutputStream(file)) {
@@ -156,29 +206,35 @@ public class MainActivity extends Activity {
                 }
                 player = new MediaPlayer();
                 player.setDataSource(file.getPath());
-                player.setOnCompletionListener(p -> after.run());
+                player.setOnCompletionListener(p -> js("window.onSpoken&&onSpoken()"));
                 player.prepare();
                 player.start();
                 return;
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) {
+                stopSpeaking();
+            }
         }
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "reply");
-        log.postDelayed(after, Math.min(1000 + text.length() * 60L, 5000));
+        if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "reply") != TextToSpeech.SUCCESS) {
+            js("window.onSpoken&&onSpoken()");
+        }
     }
 
-    private void stopVoice() {
-        if (player != null) { player.release(); player = null; }
+    private void stopSpeaking() {
+        if (player != null) {
+            player.release();
+            player = null;
+        }
         if (tts != null) tts.stop();
     }
 
     // Calls and messages are only filled in; the user presses the final button.
-    private void run(JSONObject cmd) {
+    private void perform(JSONObject cmd) {
         String target = cmd.optString("target");
         Intent i = null;
         switch (cmd.optString("action")) {
             case "open_app":
                 i = findApp(target);
-                if (i == null) show("অ্যাপ পাওয়া যায়নি: " + target);
+                if (i == null) toast("অ্যাপ পাওয়া যায়নি: " + target);
                 break;
             case "dial":
                 i = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(target)));
@@ -204,12 +260,7 @@ public class MainActivity extends Activity {
             default:
                 break;
         }
-        if (i == null) return;
-        try {
-            startActivity(i);
-        } catch (Exception e) {
-            show("এই কাজটা এই ফোনে খোলা গেল না।");
-        }
+        if (i != null) startActivity(i);
     }
 
     private Intent findApp(String name) {
@@ -225,14 +276,25 @@ public class MainActivity extends Activity {
         return found == null ? null : getPackageManager().getLaunchIntentForPackage(found);
     }
 
-    private void show(String line) {
-        log.append("\n\n" + line);
+    private void toast(String text) {
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show();
+    }
+
+    @Override
+    protected void onPause() {
+        stopListening();
+        stopSpeaking();
+        js("window.onPaused&&onPaused()");
+        super.onPause();
     }
 
     @Override
     protected void onDestroy() {
-        stopVoice();
+        stopListening();
+        stopSpeaking();
         if (tts != null) tts.shutdown();
+        web.destroy();
+        web = null;
         super.onDestroy();
     }
 }

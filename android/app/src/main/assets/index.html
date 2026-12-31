@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{height:100vh;display:flex;flex-direction:column;gap:12px;padding:14px;color:#e9edff;font-family:sans-serif;overflow:hidden;
+ background:radial-gradient(120% 70% at 50% 40%,#1b1650 0,#0a0b22 55%,#05060f 100%)}
+header{display:flex;justify-content:space-between;align-items:center}
+h1{font-size:20px;letter-spacing:6px;background:linear-gradient(90deg,#67e8f9,#a78bfa,#f0abfc);-webkit-background-clip:text;color:transparent}
+.pill{font-size:11px;letter-spacing:1px;padding:6px 12px;border-radius:99px;border:1px solid #ffffff22;background:#ffffff0a}
+.glass{border:1px solid #ffffff1c;border-radius:20px;background:linear-gradient(160deg,#ffffff12,#ffffff05);box-shadow:0 12px 40px #0006}
+#feed{height:24vh;overflow:auto;padding:14px;font-size:15px;line-height:1.6;user-select:text}
+#feed small{display:block;font-size:10px;letter-spacing:2px;color:#8b93c9}
+#feed div{margin-bottom:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+#feed .me{text-align:right;color:#a5f3fc}
+#stage{flex:1;position:relative;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+#state{position:absolute;bottom:0;width:100%;text-align:center;font-size:12px;letter-spacing:3px;color:#a5b4fc}
+#live{align-self:center;border:0;border-radius:99px;padding:16px 42px;font:700 17px sans-serif;color:#05060f;
+ background:linear-gradient(90deg,#67e8f9,#a78bfa);box-shadow:0 0 34px #7c6cff88}
+#live.on{background:linear-gradient(90deg,#fb7185,#f472b6);box-shadow:0 0 34px #fb718588}
+#type{display:flex;gap:8px}
+input,select{width:100%;padding:13px 16px;border-radius:14px;border:1px solid #ffffff22;background:#0b0d24;color:#fff;font-size:15px}
+.btn{border:0;border-radius:14px;padding:0 18px;font-weight:700;background:#a78bfa;color:#05060f;min-height:46px}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+nav button{padding:10px 0;color:#c7d2fe;font-size:11px}
+nav b{display:block;font-size:19px}
+#sheet{position:fixed;left:0;right:0;bottom:0;max-height:72vh;overflow:auto;padding:20px;border-radius:24px 24px 0 0;background:#101233f5;z-index:5}
+#sheet h2{font-size:16px;margin-bottom:12px}
+.row{display:flex;justify-content:space-between;gap:10px;padding:12px;margin:8px 0;border-radius:12px;background:#ffffff0d}
+.row button{border:0;background:none;color:#fb7185;font-size:16px}
+label{display:block;font-size:12px;color:#a5b4fc;margin:12px 0 6px}
+[hidden]{display:none!important}
+</style></head><body>
+<header><h1>RONI AI</h1><span class="pill" id="pill">● প্রস্তুত</span></header>
+<div id="feed" class="glass"><div><small>RONI</small>আসসালামু আলাইকুম! নিচের বাটন চেপে কথা বলো।</div></div>
+<div id="stage"><canvas id="orb"></canvas><div id="state">অপেক্ষায়</div></div>
+<button id="live">🎙 লাইভ কথা শুরু</button>
+<form id="type"><input id="text" placeholder="অথবা লিখে বলো…" autocomplete="off"><button class="btn">➤</button></form>
+<nav>
+ <button class="glass" data-s="chat"><b>✨</b>নতুন চ্যাট</button>
+ <button class="glass" data-s="memory"><b>🧠</b>মেমোরি</button>
+ <button class="glass" data-s="tasks"><b>✅</b>টাস্ক</button>
+ <button class="glass" data-s="settings"><b>⚙️</b>সেটিংস</button>
+</nav>
+<div id="sheet" class="glass" hidden></div>
+<script>
+const $=id=>document.getElementById(id);
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const save=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+let pin=load('pin',''),voice=load('voice','Aoede'),memory=load('memory',[]),tasks=load('tasks',[]),history=[];
+let live=false,busy=false,mode='idle',level=0,seq=0,turn=0;const waiting={};
+
+function setMode(m){mode=m;const t={idle:['অপেক্ষায়','● প্রস্তুত'],listen:['শুনছি…','● লাইভ'],think:['ভাবছি…','● কাজ করছি'],speak:['বলছি…','● লাইভ']}[m];$('state').textContent=t[0];$('pill').textContent=t[1]}
+function add(who,text){const d=document.createElement('div'),s=document.createElement('small');s.textContent=who;d.className=who==='তুমি'?'me':'';d.append(s,text);$('feed').append(d);$('feed').scrollTop=1e6}
+function post(path,body){return new Promise(done=>{const id=++seq;waiting[id]=done;Android.send(id,path,JSON.stringify(body),pin)})}
+window.onResponse=(id,status,body)=>{const d=waiting[id];delete waiting[id];let data={};try{data=JSON.parse(body)}catch{}d&&d({status,data})};
+
+async function ask(message){
+  if(busy)return;busy=true;const my=++turn;add('তুমি',message);setMode('think');
+  const {status,data}=await post('/api/command',{message,history,memory:memory.join('; ')});
+  if(my!==turn){busy=false;return}
+  if(status!==200){busy=false;add('RONI',status===401?'PIN ঠিক হয়নি। সেটিংসে PIN দাও।':status===429?'অনেকবার ভুল PIN, পরে চেষ্টা করো।':'সার্ভারে পৌঁছানো গেল না।');stopLive();if(status===401)open_('settings');return}
+  const reply=data.reply||'ঠিক আছে।';add('RONI',reply);
+  history=[...history,{role:'user',text:message},{role:'model',text:reply}].slice(-8);
+  if(data.action==='add_task'&&data.text){tasks.push(data.text);save('tasks',tasks)}
+  if(data.action==='remember'&&data.text){memory.push(data.text);save('memory',memory)}
+  let audio='';
+  if(voice!=='phone'){const v=await post('/api/tts',{text:reply,voice});audio=v.data.audio||''}
+  if(my!==turn){busy=false;return}
+  setMode('speak');
+  window.onSpoken=()=>{window.onSpoken=null;busy=false;if(my!==turn)return;
+    if(!['reply','add_task','remember'].includes(data.action)){stopLive();Android.run(JSON.stringify(data))}
+    else if(live)listen();else setMode('idle')};
+  Android.play(audio,reply);
+}
+function listen(){if(live&&!busy){setMode('listen');Android.listen()}}
+function stopLive(){live=false;Android.stopListen();$('live').textContent='🎙 লাইভ কথা শুরু';$('live').classList.remove('on');setMode('idle')}
+function stopAll(){turn++;busy=false;window.onSpoken=null;Android.stopVoice();stopLive()}
+window.onSpeech=t=>{level=0;if(live)ask(t)};
+window.onPartial=t=>{if(live)$('state').textContent=t};
+window.onLevel=v=>{level=Math.max(0,Math.min(1,(v+2)/12))};
+window.onSpeechError=code=>{level=0;if(!live)return;
+  if(code===9){stopLive();add('RONI','মাইক্রোফোনের অনুমতি দাও।');return}
+  if(code===-1){stopLive();add('RONI','এই ফোনে ভয়েস ইনপুট পাওয়া যায়নি। Google অ্যাপ চালু আছে কিনা দেখো।');return}
+  setTimeout(listen,700)};
+window.onPaused=()=>stopAll();
+$('live').onclick=()=>{if(live)return stopAll();stopAll();live=true;$('live').textContent='⏹ থামাও';$('live').classList.add('on');listen()};
+$('type').onsubmit=e=>{e.preventDefault();const t=$('text').value.trim();if(!t||busy)return;$('text').value='';$('text').blur();Android.stopListen();ask(t)};
+
+function el(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
+function list(sheet,items,key,empty){if(!items.length)sheet.append(el('p',empty));items.forEach((t,i)=>{const r=el('div','','row'),x=el('button','✕');x.onclick=()=>{items.splice(i,1);save(key,items);open_(key)};r.append(el('span',t),x);sheet.append(r)})}
+function open_(name){
+  const s=$('sheet');s.textContent='';s.hidden=false;
+  const close=el('button','বন্ধ করো','btn');close.onclick=()=>s.hidden=true;
+  if(name==='memory'){s.append(el('h2','🧠 মেমোরি'));list(s,memory,'memory','বলো "মনে রাখো …", তাহলে এখানে জমা হবে।')}
+  if(name==='tasks'){s.append(el('h2','✅ টাস্ক'));list(s,tasks,'tasks','বলো "টাস্কে যোগ করো …"।')}
+  if(name==='settings'){
+    s.append(el('h2','⚙️ সেটিংস'),el('label','PIN'));const p=el('input');p.type='password';p.value=pin;p.oninput=()=>{pin=p.value;save('pin',pin)};
+    const v=el('select');[['Aoede','👩 মেয়ে কণ্ঠ ১'],['Kore','👩 মেয়ে কণ্ঠ ২'],['Puck','👨 ছেলে কণ্ঠ'],['phone','📱 ফোনের কণ্ঠ']].forEach(([a,b])=>{const o=el('option',b);o.value=a;v.append(o)});v.value=voice;v.onchange=()=>{voice=v.value;save('voice',voice)};
+    s.append(p,el('label','কণ্ঠ'),v,el('label',''))}
+  s.append(close);
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.s!=='chat')return open_(b.dataset.s);stopAll();history=[];$('feed').textContent='';add('RONI','নতুন কথোপকথন। বলো।')});
+if(!pin)open_('settings');
+
+// Particle sphere that reacts to what the assistant is doing
+const c=$('orb'),g=c.getContext('2d'),dots=Array.from({length:650},(_,i)=>{const y=1-2*(i+.5)/650,r=Math.sqrt(1-y*y),a=i*2.39996;return[Math.cos(a)*r,y,Math.sin(a)*r]});
+let angle=0;
+function draw(t){
+  const d=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;if(c.width!==Math.round(w*d)){c.width=Math.round(w*d)}if(c.height!==Math.round(h*d)){c.height=Math.round(h*d)}
+  g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);
+  const speed={idle:.003,listen:.006,think:.025,speak:.01}[mode];angle+=speed;
+  const pulse=mode==='speak'?.07*Math.abs(Math.sin(t/130)):mode==='listen'?level*.16:.015*Math.sin(t/600);
+  const R=Math.max(10,Math.min(w,h-24)*.37)*(1+pulse),x0=w/2,y0=(h-20)/2;
+  const hue={idle:235,listen:188,think:285,speak:320}[mode];
+  const glow=g.createRadialGradient(x0,y0,0,x0,y0,R*1.35);glow.addColorStop(0,`hsla(${hue},95%,68%,.55)`);glow.addColorStop(.5,`hsla(${hue},90%,55%,.12)`);glow.addColorStop(1,'transparent');
+  g.fillStyle=glow;g.fillRect(0,0,w,h);
+  for(const [x,y,z] of dots){const X=x*Math.cos(angle)-z*Math.sin(angle),Z=x*Math.sin(angle)+z*Math.cos(angle),k=(Z+2)/3;
+    g.fillStyle=`hsla(${hue+y*40},95%,${60+Z*20}%,${k*k})`;g.fillRect(x0+X*R,y0+y*R,2.4*k,2.4*k)}
+  g.lineWidth=1.2;for(const [tilt,sp] of [[-.45,1],[.55,-1.4]]){g.strokeStyle=`hsla(${hue+40},90%,75%,.45)`;g.beginPath();g.ellipse(x0,y0,R*1.22,R*.34,tilt,0,7);g.stroke();
+    const a=angle*3*sp,ex=R*1.22*Math.cos(a),ey=R*.34*Math.sin(a);g.fillStyle='#fff';g.beginPath();g.arc(x0+ex*Math.cos(tilt)-ey*Math.sin(tilt),y0+ex*Math.sin(tilt)+ey*Math.cos(tilt),3,0,7);g.fill()}
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script></body></html>
