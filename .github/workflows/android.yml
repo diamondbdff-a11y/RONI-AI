@@ -15,7 +15,16 @@ jobs:
         with: {distribution: temurin, java-version: '17'}
       - uses: gradle/actions/setup-gradle@v4
         with: {gradle-version: '8.9'}
+      - name: Restore signing key
+        env:
+          KEY_B64: ${{ secrets.KEY_B64 }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          test -n "$KEY_B64" && test -n "$KEY_PASSWORD" || { echo "Add KEY_B64 and KEY_PASSWORD secrets"; exit 1; }
+          echo "$KEY_B64" | base64 -d > android/app/roni.p12
       - run: gradle -p android assembleDebug --no-daemon
+        env:
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       - run: cp android/app/build/outputs/apk/debug/app-debug.apk RONI-AI.apk
       - name: Publish download link
         env:
