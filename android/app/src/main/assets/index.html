@@ -248,7 +248,7 @@ window.onScreen=async s=>{const a=agent;if(!a)return;if(s.error)return endAgent(
   a.last=q;
   if(d.action==='tap'&&/^(send|send message|পাঠান)$/i.test(name.trim())&&/পাঠা|পাঠিয়ে|সেন্ড|send|মেসেজ|message|চাপ/i.test(a.goal)&&(a.sends||0)<5){a.sends=(a.sends||0)+1;step('Send চাপছি','➡️');Android.run(JSON.stringify({action:'agent_do',kind:'tap',index:d.index}));return}
   if(d.action==='tap'&&(!name||RISK.test(name))&&!(item&&item.input)){a.step=d;say(q,next);return}
-  if(a.done.filter(x=>x.startsWith(q)).length>=3)return endAgent('পারছি না। আর কী করব বলুন।');
+  if(a.done.filter(x=>x.startsWith(q)).length>=(d.action.startsWith('scroll')?10:3))return endAgent('পারছি না। আর কী করব বলুন।');
   step(q.replace('?',''),'➡️');Android.run(JSON.stringify({action:'agent_do',kind:d.action,index:d.index,text:d.text,target:d.target}))};
 window.onActed=r=>{const a=agent;if(!a)return;a.done.push(a.last+' → '+r);if(a.done.length>=20)return endAgent('অনেক ধাপ হয়ে গেছে, থামলাম।');look()};
 async function ask(message,image){
