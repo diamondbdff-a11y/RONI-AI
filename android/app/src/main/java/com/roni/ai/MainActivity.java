@@ -418,7 +418,12 @@ public class MainActivity extends Activity {
         String action = cmd.optString("action");
         if (action.matches("home|back|tap|scroll_up|scroll_down|send_now")) {
             if (needAccess()) report("অনুমতি নেই");
-            else if (action.equals("send_now")) AutoService.instance.send(this::report);
+            else if (action.equals("send_now")) {
+                // The Send button can only be found while Messenger is on screen.
+                Intent app = findApp("Messenger");
+                if (app != null) startActivity(app);
+                AutoService.instance.send(this::report);
+            }
             else report(AutoService.instance.command(action, target) ? "done" : "করা গেল না");
             return;
         }
