@@ -1,0 +1,9 @@
+{
+  "name": "roni-ai-assistant",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RONI AI premium assistant starter for GitHub and Render",
+  "main": "server.js",
+  "scripts": {"start": "node server.js"},
+  "engines": {"node": ">=20"}
+}

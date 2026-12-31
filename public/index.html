@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080d1b"><title>RONI AI — Personal Assistant</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand"><div class="logo">R</div><div><b>RONI AI</b><small>PERSONAL INTELLIGENCE</small></div></div>
+    <div class="nav-label">WORKSPACE</div>
+    <button class="nav active">✦ <span>Assistant</span></button>
+    <button class="nav" id="newChat">＋ <span>New conversation</span></button>
+    <div class="nav-label">TOOLS</div>
+    <div class="tool"><i>◉</i> Voice input <em>READY</em></div>
+    <div class="tool"><i>⌘</i> Web assistant <em>DEMO</em></div>
+    <div class="tool"><i>▣</i> Phone companion <em>PLANNED</em></div>
+    <div class="side-bottom"><div class="status-dot"></div><span>Backend connection</span><b id="status">Checking…</b></div>
+  </aside>
+  <main class="main">
+    <header><div class="mobile-brand">RONI <span>AI</span></div><div class="top-right"><span class="pill">✧ PREMIUM CONCEPT</span><div class="avatar">R</div></div></header>
+    <section class="hero">
+      <div class="eyebrow"><span class="spark">✦</span> YOUR PERSONAL AI OPERATOR</div>
+      <h1>তোমার নির্দেশ,<br><span>তোমার নিয়ন্ত্রণ।</span></h1>
+      <p>বাংলায় বলো বা লিখো। RONI AI তোমার কাজ বুঝতে এবং ধাপে ধাপে সাহায্য করতে প্রস্তুত।</p>
+      <div class="chips"><span>✦ বাংলা বোঝে</span><span>◉ Voice-ready</span><span>⌘ Web assistant</span></div>
+    </section>
+    <section class="chat-card">
+      <div class="chat-head"><div><b>AI Assistant</b><small><span class="live"></span> Demo mode · Online</small></div><button id="clear" class="icon-btn" title="Clear chat">↺</button></div>
+      <div id="messages" class="messages"><div class="msg assistant"><div class="msg-icon">R</div><div><b>RONI AI</b><p>হ্যালো! আমি RONI AI। কী করতে চাও, বাংলায় লিখে বলো।</p></div></div></div>
+      <form id="chatForm" class="composer"><button type="button" id="mic" class="mic" title="Voice input">🎙</button><input id="prompt" autocomplete="off" placeholder="এখানে তোমার নির্দেশ লিখো…" aria-label="Message"><button class="send" type="submit">পাঠাও <span>➤</span></button></form>
+      <div class="hint">ডেমো সংস্করণ · গুরুত্বপূর্ণ কাজের আগে সবসময় যাচাই ও অনুমতি প্রয়োজন</div>
+    </section>
+    <footer>RONI AI <span>•</span> Built for a safer, smarter Android experience</footer>
+  </main>
+</div>
+<script src="/app.js"></script>
+</body></html>
