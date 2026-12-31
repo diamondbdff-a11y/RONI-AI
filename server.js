@@ -139,6 +139,29 @@ async function askAI(message, history, code) {
   return {reply: `AI থেকে উত্তর পাওয়া যায়নি (error ${status})। একটু পরে আবার চেষ্টা করো।`};
 }
 
+// Natural voices from Gemini TTS. Returns base64 WAV, or null if unavailable.
+const VOICES = ['Aoede', 'Kore', 'Puck'];
+async function tts(text, voice) {
+  for (const model of ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts']) {
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'x-goog-api-key': API_KEY},
+        body: JSON.stringify({
+          contents: [{role: 'user', parts: [{text}]}],
+          generationConfig: {responseModalities: ['AUDIO'], speechConfig: {voiceConfig: {voice}}}
+        }),
+        signal: AbortSignal.timeout(12000)
+      });
+      if (!r.ok) { console.error('TTS error', model, r.status, (await r.text()).slice(0, 300)); continue; }
+      const audio = (await r.json()).candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+      if (audio) return audio;
+    } catch (err) { console.error('TTS failed', model, err.message); }
+  }
+  return null;
+}
+let voiceHits = [];
+
 // Limits: 15 AI requests a minute, and 10 wrong PINs per 10 minutes.
 let hits = [], wrong = [];
 function limited() {
@@ -186,6 +209,14 @@ const server = http.createServer(async (req, res) => {
     const input = await readJson(req);
 
     if (url.pathname === '/api/unlock') return send(res, 200, {ok: true});
+
+    if (url.pathname === '/api/tts') {
+      const text = String(input.text || '').trim().slice(0, 1500);
+      voiceHits = voiceHits.filter(t => Date.now() - t < 60000);
+      if (!API_KEY || !text || !VOICES.includes(input.voice) || voiceHits.length >= 10) return send(res, 200, {audio: null});
+      voiceHits.push(Date.now());
+      return send(res, 200, {audio: await tts(text, input.voice)});
+    }
 
     if (url.pathname === '/api/chat') {
       const message = String(input.message || '').trim().slice(0, 30000);

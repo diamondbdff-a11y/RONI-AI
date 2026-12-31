@@ -28,7 +28,7 @@ function addMessage(text, who) {
   });
   if(who==='assistant' && text!=='লিখছে…'){
     const again=document.createElement('button'); again.type='button'; again.className='replay'; again.textContent='🔊 শুনুন';
-    again.onclick=()=>speak(spoken(text)); content.append(again);
+    again.onclick=()=>{unlockAudio();speak(spoken(text))}; content.append(again);
   }
   el.append(icon,content); messages.append(el); messages.scrollTop=messages.scrollHeight;
   return el;
@@ -88,18 +88,49 @@ form.addEventListener('submit', async e => {
   input.value=''; await ask(message);
 });
 
-// Reading replies aloud
-function speak(text, done){
+// Reading replies aloud: Gemini voice first, the phone's own voice as backup
+const voiceSelect=document.getElementById('voice');
+try{voiceSelect.value=localStorage.getItem('roniVoice')||'Aoede'}catch{}
+voiceSelect.addEventListener('change',()=>{try{localStorage.setItem('roniVoice',voiceSelect.value)}catch{} stopSpeaking(); unlockAudio(); speak('হ্যালো, আমার কণ্ঠ এমন শোনাবে।')});
+let audioCtx=null, source=null, speakId=0;
+function unlockAudio(){ // phones only allow sound after a tap
+  const Ctx=window.AudioContext||window.webkitAudioContext;
+  if(Ctx){audioCtx=audioCtx||new Ctx(); audioCtx.resume();}
+}
+function stopSpeaking(){
+  speakId++;
+  if(source){source.onended=null; try{source.stop()}catch{} source=null;}
+  window.speechSynthesis&&speechSynthesis.cancel();
+}
+async function speak(text, done){
+  stopSpeaking();
+  const id=speakId, voice=voiceSelect.value;
+  const clean=text.replace(/[*#`_]/g,'').trim();
+  if(!clean){done&&done();return;}
+  if(voice!=='phone' && audioCtx){
+    try{
+      const {audio}=await api('/api/tts',{text:clean,voice});
+      if(id!==speakId)return;
+      if(audio){
+        const buffer=await audioCtx.decodeAudioData(Uint8Array.from(atob(audio),c=>c.charCodeAt(0)).buffer);
+        if(id!==speakId)return;
+        source=audioCtx.createBufferSource(); source.buffer=buffer; source.connect(audioCtx.destination);
+        source.onended=()=>{source=null;done&&done()}; source.start(); return;
+      }
+    }catch{ if(id!==speakId)return; }
+  }
+  phoneSpeak(clean, voice, done);
+}
+function phoneSpeak(text, voice, done){
   const synth=window.speechSynthesis;
   if(!synth){done&&done();return;}
-  synth.cancel();
   const lang=/[\u0980-\u09FF]/.test(text)?'bn-BD':/[\u0900-\u097F]/.test(text)?'hi-IN':'en-US';
-  const voice=synth.getVoices().find(v=>v.lang.replace('_','-').startsWith(lang.slice(0,2)));
+  const own=synth.getVoices().find(v=>v.lang.replace('_','-').startsWith(lang.slice(0,2)));
   // Short pieces: some phones cut off long speech.
-  const parts=(text.replace(/[*#`_]/g,'').match(/[^।.!?\n]+[।.!?]*/g)||[text]).filter(t=>t.trim());
-  if(!parts.length){done&&done();return;}
+  const parts=(text.match(/[^।.!?\n]+[।.!?]*/g)||[text]).filter(t=>t.trim());
   parts.forEach((part,i)=>{
-    const u=new SpeechSynthesisUtterance(part); u.lang=lang; if(voice)u.voice=voice;
+    const u=new SpeechSynthesisUtterance(part); u.lang=lang; if(own)u.voice=own;
+    if(voice==='Aoede'||voice==='Kore') u.pitch=1.35;
     if(i===parts.length-1) u.onend=u.onerror=()=>done&&done();
     synth.speak(u);
   });
@@ -131,6 +162,7 @@ function listen(){
   listener.start();
 }
 function startCall(){
+  unlockAudio();
   if(!Recognition){addMessage('এই ব্রাউজারে কল সমর্থিত নয়। Chrome-এ চেষ্টা করো।','assistant');return;}
   inCall=true; turn++; callBtn.textContent='⏹ কল কাটো'; callBtn.classList.add('on');
   callState.textContent='বলছি…';
@@ -138,7 +170,7 @@ function startCall(){
   speak('হ্যালো, বলো।',()=>{if(inCall&&id===turn)listen()});
 }
 function endCall(){
-  inCall=false; turn++; listener&&listener.abort(); window.speechSynthesis&&speechSynthesis.cancel();
+  inCall=false; turn++; listener&&listener.abort(); stopSpeaking();
   callBtn.textContent='📞 কল করো'; callBtn.classList.remove('on'); callState.textContent='';
 }
 callBtn.addEventListener('click',()=>inCall?endCall():startCall());
