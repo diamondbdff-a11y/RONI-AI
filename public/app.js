@@ -9,14 +9,16 @@ function addMessage(text, who) {
   const name=document.createElement('b'); name.textContent=who==='user'?'তুমি':'RONI AI';
   const p=document.createElement('p'); p.textContent=text;
   content.append(name,p); el.append(icon,content); messages.append(el); messages.scrollTop=messages.scrollHeight;
+  return el;
 }
 form.addEventListener('submit', async e => {
   e.preventDefault(); const message=input.value.trim(); if(!message)return;
   addMessage(message,'user'); input.value='';
+  const wait=addMessage('লিখছে…','assistant');
   try {
     const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message})});
-    const data=await r.json(); addMessage(data.reply || 'উত্তর পাওয়া যায়নি।','assistant');
-  } catch { addMessage('সার্ভারের সঙ্গে সংযোগ করা যাচ্ছে না। পরে আবার চেষ্টা করো।','assistant'); }
+    const data=await r.json(); wait.remove(); addMessage(data.reply || 'উত্তর পাওয়া যায়নি।','assistant');
+  } catch { wait.remove(); addMessage('সার্ভারের সঙ্গে সংযোগ করা যাচ্ছে না। পরে আবার চেষ্টা করো।','assistant'); }
 });
 document.getElementById('clear').addEventListener('click',()=>{messages.innerHTML='';addMessage('নতুন কথোপকথন শুরু হয়েছে। কী করতে চাও?','assistant')});
 document.getElementById('newChat').addEventListener('click',()=>document.getElementById('clear').click());

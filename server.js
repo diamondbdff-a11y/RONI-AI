@@ -6,7 +6,7 @@ const PORT = process.env.PORT || 3000;
 const ROOT = path.join(__dirname, 'public');
 const API_KEY = process.env.AI_API_KEY || process.env.GEMINI_API_KEY;
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
-const SYSTEM = 'তুমি RONI AI, একজন বন্ধুসুলভ সহকারী। ব্যবহারকারী অন্য ভাষা না চাইলে সহজ বাংলায় সংক্ষেপে উত্তর দাও। তুমি এখনো ফোন বা কোনো অ্যাপ নিয়ন্ত্রণ করতে পারো না; কোনো কাজ করেছ বলে দাবি করবে না।';
+const SYSTEM = 'তুমি RONI AI, একজন বন্ধুসুলভ সহকারী। ব্যবহারকারী যে ভাষায় লেখে (বাংলা, ইংরেজি, হিন্দি, বাংলিশ বা অন্য যে কোনো ভাষা) সেই ভাষাতেই সহজভাবে সংক্ষেপে উত্তর দাও। তুমি এখনো ফোন বা কোনো অ্যাপ নিয়ন্ত্রণ করতে পারো না; কোনো কাজ করেছ বলে দাবি করবে না।';
 
 // Basic protection for the free quota: at most 10 chat requests per minute overall.
 let hits = [];
@@ -25,9 +25,10 @@ async function askAI(message) {
     headers: {'Content-Type': 'application/json', 'x-goog-api-key': API_KEY},
     body: JSON.stringify({
       systemInstruction: {parts: [{text: SYSTEM}]},
-      contents: [{role: 'user', parts: [{text: message}]}]
+      contents: [{role: 'user', parts: [{text: message}]}],
+      generationConfig: {thinkingConfig: {thinkingLevel: 'low'}}
     }),
-    signal: AbortSignal.timeout(60000)
+    signal: AbortSignal.timeout(30000)
   });
   if (!r.ok) {
     console.error('Gemini error', r.status, (await r.text()).slice(0, 500));
