@@ -20,20 +20,25 @@ function limited() {
 
 async function askAI(message) {
   if (!API_KEY) return 'AI এখনো চালু হয়নি। Render-এর Environment-এ AI_API_KEY বসাতে হবে।';
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json', 'x-goog-api-key': API_KEY},
-    body: JSON.stringify({
-      systemInstruction: {parts: [{text: SYSTEM}]},
-      contents: [{role: 'user', parts: [{text: message}]}],
-      generationConfig: {thinkingConfig: {thinkingLevel: 'low'}}
-    }),
-    signal: AbortSignal.timeout(30000)
-  });
-  if (!r.ok) {
-    console.error('Gemini error', r.status, (await r.text()).slice(0, 500));
-    return `AI থেকে উত্তর পাওয়া যায়নি (error ${r.status})। একটু পরে আবার চেষ্টা করো।`;
+  // If the main model is busy (429/5xx), try the lighter one.
+  const models = [MODEL, 'gemini-3.5-flash-lite'];
+  let r;
+  for (const model of models) {
+    r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'x-goog-api-key': API_KEY},
+      body: JSON.stringify({
+        systemInstruction: {parts: [{text: SYSTEM}]},
+        contents: [{role: 'user', parts: [{text: message}]}],
+        generationConfig: {thinkingConfig: {thinkingLevel: 'low'}}
+      }),
+      signal: AbortSignal.timeout(30000)
+    });
+    if (r.ok) break;
+    console.error('Gemini error', model, r.status, (await r.text()).slice(0, 500));
+    if (r.status !== 429 && r.status < 500) break;
   }
+  if (!r.ok) return `AI থেকে উত্তর পাওয়া যায়নি (error ${r.status})। একটু পরে আবার চেষ্টা করো।`;
   const data = await r.json();
   const parts = data.candidates?.[0]?.content?.parts || [];
   return parts.filter(p => !p.thought).map(p => p.text || '').join('') || 'উত্তর পাওয়া যায়নি।';
