@@ -4,24 +4,64 @@ const path = require('path');
 
 const PORT = process.env.PORT || 3000;
 const ROOT = path.join(__dirname, 'public');
+const API_KEY = process.env.AI_API_KEY || process.env.GEMINI_API_KEY;
+const MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+const SYSTEM = 'তুমি RONI AI, একজন বন্ধুসুলভ সহকারী। ব্যবহারকারী অন্য ভাষা না চাইলে সহজ বাংলায় সংক্ষেপে উত্তর দাও। তুমি এখনো ফোন বা কোনো অ্যাপ নিয়ন্ত্রণ করতে পারো না; কোনো কাজ করেছ বলে দাবি করবে না।';
+
+// Basic protection for the free quota: at most 10 chat requests per minute overall.
+let hits = [];
+function limited() {
+  const now = Date.now();
+  hits = hits.filter(t => now - t < 60000);
+  if (hits.length >= 10) return true;
+  hits.push(now);
+  return false;
+}
+
+async function askAI(message) {
+  if (!API_KEY) return 'AI এখনো চালু হয়নি। Render-এর Environment-এ AI_API_KEY বসাতে হবে।';
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', 'x-goog-api-key': API_KEY},
+    body: JSON.stringify({
+      systemInstruction: {parts: [{text: SYSTEM}]},
+      contents: [{role: 'user', parts: [{text: message}]}]
+    }),
+    signal: AbortSignal.timeout(60000)
+  });
+  if (!r.ok) {
+    console.error('Gemini error', r.status, (await r.text()).slice(0, 500));
+    return `AI থেকে উত্তর পাওয়া যায়নি (error ${r.status})। একটু পরে আবার চেষ্টা করো।`;
+  }
+  const data = await r.json();
+  const parts = data.candidates?.[0]?.content?.parts || [];
+  return parts.filter(p => !p.thought).map(p => p.text || '').join('') || 'উত্তর পাওয়া যায়নি।';
+}
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
   if (url.pathname === '/api/health') {
     res.writeHead(200, {'Content-Type':'application/json'});
-    return res.end(JSON.stringify({ok:true, app:'RONI AI', mode:'starter-demo'}));
+    return res.end(JSON.stringify({ok:true, app:'RONI AI', mode: API_KEY ? 'ai' : 'no-key'}));
   }
 
   if (url.pathname === '/api/chat' && req.method === 'POST') {
     let body = '';
-    req.on('data', chunk => body += chunk);
-    req.on('end', () => {
+    req.setEncoding('utf8');
+    req.on('data', chunk => {
+      body += chunk;
+      if (body.length > 10000) req.destroy();
+    });
+    req.on('end', async () => {
       let message = '';
-      try { message = JSON.parse(body || '{}').message || ''; } catch {}
-      const reply = message.trim()
-        ? `তোমার নির্দেশটি বুঝেছি: “${message.trim()}”।\n\nএটি RONI AI-এর প্রাথমিক ডেমো। বাস্তবে AI উত্তর এবং ফোনের কাজ চালু করতে পরে নিরাপদ AI API ও Android companion app যুক্ত করতে হবে।`
-        : 'কী করতে হবে বলো।';
+      try { message = String(JSON.parse(body || '{}').message || '').trim(); } catch {}
+      let reply = 'কী করতে হবে বলো।';
+      if (message && limited()) reply = 'অনেক বেশি অনুরোধ হয়েছে। এক মিনিট পরে চেষ্টা করো।';
+      else if (message) {
+        try { reply = await askAI(message); }
+        catch (err) { console.error(err.message); reply = 'AI-এর সাথে সংযোগ করা যাচ্ছে না। পরে আবার চেষ্টা করো।'; }
+      }
       res.writeHead(200, {'Content-Type':'application/json; charset=utf-8'});
       res.end(JSON.stringify({reply}));
     });
