@@ -196,7 +196,7 @@ function local(m){const t=m.trim().replace(/[।.!?]+$/,'');
     if(NO.test(w)){confirmSend=false;say('ঠিক আছে, পাঠাইনি।',next)}else if(YES.test(w)){confirmSend=false;run({action:'send_now'})}else say('পাঠাব? হ্যাঁ অথবা না বলো।',next);return true}
   if(agent&&agent.step){log('তুমি',m);const w=words(t);if(!NO.test(w)&&YES.test(w)){const s=agent.step;agent.step=null;busy=true;Android.run(JSON.stringify({action:'agent_do',kind:s.action,index:s.index,text:s.text,target:s.target}))}else if(NO.test(w))endAgent('ঠিক আছে, থামলাম।');else say(agent.last+' হ্যাঁ অথবা না বলো।',next);return true}
   const job=t.match(/^(?:এজেন্ট|কাজ করো)[\s:,।-]+(.+)/);
-  if(job){log('তুমি',m);if(!live)$('live').click();Android.stopListen();agent={goal:job[1],done:[]};busy=true;look();return true}
+  if(job){log('তুমি',m);startAgent(job[1]);return true}
   const tap=t.match(/^(.+?)(?:-?এ|-?তে)? চাপ দাও$/);
   const a=/^(নিচে (যাও|স্ক্রল করো)|স্ক্রল করো)$/.test(t)?'scroll_down':/^(উপরে|ওপরে) (যাও|স্ক্রল করো)$/.test(t)?'scroll_up':/^(পেছনে|পিছনে) যাও$/.test(t)?'back':/^হোমে? যাও$/.test(t)?'home':tap?'tap':'';
   if(!a)return false;log('তুমি',m);
@@ -204,6 +204,7 @@ function local(m){const t=m.trim().replace(/[।.!?]+$/,'');
   run({action:a,target:tap?tap[1]:''});return true}
 let agent=null;
 function look(){const a=agent;setMode('think');setTimeout(()=>{if(a&&agent===a)Android.run(JSON.stringify({action:'agent_read'}))},900)}
+function startAgent(goal){if(!live)$('live').click();Android.stopListen();agent={goal,done:[]};busy=true;look()}
 function endAgent(t){agent=null;say(t,next)}
 window.onScreen=async s=>{const a=agent;if(!a)return;if(s.error)return endAgent(s.error);
   const {status,data:d}=await post('/api/agent',{goal:a.goal,screen:s,done:a.done});if(agent!==a)return;
@@ -216,7 +217,7 @@ window.onScreen=async s=>{const a=agent;if(!a)return;if(s.error)return endAgent(
 window.onActed=r=>{const a=agent;if(!a)return;a.done.push(a.last+' → '+r);if(a.done.length>=20)return endAgent('অনেক ধাপ হয়ে গেছে, থামলাম।');look()};
 async function ask(message,image){
   if(!image&&!busy&&local(message))return;
-  if(!image&&live&&/দেখ|আমাকে কেমন|আমার হাতে|এটা কী|এটা কি/.test(message))image=snap();
+  if(!image&&live&&/দেখ|আমাকে কেমন|আমার হাতে|এটা কী|এটা কি/.test(message)){image=snap();if(!image){log('তুমি',message);say('ক্যামেরা চালু হয়নি, তাই দেখতে পাচ্ছি না।',next);return}}
   if(!image&&(coding||/কোড|html|এইচটিএমএল|এইচডিএমএল|ওয়েবসাইট/i.test(message)))return codeAsk(message);
   if(busy)return;busy=true;const my=++turn;log('তুমি',message);setMode('think');
   $('list').textContent='';step('তোমার কথা পেলাম','✅');const sent=step('সার্ভার ও AI-এর উত্তরের অপেক্ষা');
@@ -232,6 +233,7 @@ async function ask(message,image){
   if(my!==turn){busy=false;return}
   log('RONI',reply);setMode('speak');Android.status(reply);
   window.onSpoken=()=>{window.onSpoken=null;busy=false;if(my!==turn)return;
+    if(data.action==='agent'){startAgent(data.text||message);return}
     if(!['reply','add_task','remember'].includes(data.action)){if(data.action==='messenger'&&data.target&&data.text){draft=data;run(data);return}
       step('ফোনে খোলার চেষ্টা করা হলো: '+(data.target||data.action),'➡️');Android.run(JSON.stringify(data));if(live)setTimeout(listen,1500);else setMode('idle')}
     else if(live)listen();else setMode('idle')};
@@ -323,7 +325,7 @@ document.querySelectorAll('#who button').forEach(b=>b.onclick=()=>{const a=b.dat
 face(avatar);
 // Front camera runs only during a live talk; a picture is sent only when you ask it to look.
 let eye=null,eyeTurn=0;
-async function camStart(){camStop();const my=eyeTurn;try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});if(my!==eyeTurn||!live){s.getTracks().forEach(t=>t.stop());return}eye=s;$('eye').srcObject=s;$('eye').hidden=false}catch{}}
+async function camStart(){camStop();const my=eyeTurn;try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});if(my!==eyeTurn||!live){s.getTracks().forEach(t=>t.stop());return}eye=s;$('eye').srcObject=s;$('eye').hidden=false}catch(e){add('RONI','ক্যামেরা চালু হলো না ('+e.name+')। ফোনের সেটিংস থেকে RONI AI-কে ক্যামেরার অনুমতি দিন।')}}
 function camStop(){eyeTurn++;if(eye)eye.getTracks().forEach(t=>t.stop());eye=null;$('eye').hidden=true}
 function snap(){const v=$('eye');if(!eye||!v.videoWidth)return;const k=document.createElement('canvas'),r=Math.min(1,960/v.videoWidth);k.width=v.videoWidth*r;k.height=v.videoHeight*r;k.getContext('2d').drawImage(v,0,0,k.width,k.height);return k.toDataURL('image/jpeg',.7).split(',')[1]}
 </script></body></html>
