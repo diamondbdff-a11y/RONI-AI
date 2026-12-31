@@ -129,10 +129,13 @@ button:active{transform:scale(.96)}
 #feed>.me{background:linear-gradient(135deg,#fcd34d,#fb923c);color:#2a1200;border:0}
 #feed small{color:#93c5fd}
 #feed .me small{color:#7c2d12}
+/* The camera keeps running without showing the picture; a small mark says it is on. */
+#eye{width:1px;height:1px;opacity:0;border:0;pointer-events:none}
+#stage:has(#eye:not([hidden]))::after{content:'👁 দেখছি';position:absolute;left:0;bottom:14px;font-size:11px;color:#a7f3d0}
 </style></head><body>
 <header><div><svg width="30" height="30" viewBox="0 0 108 108"><circle cx="54" cy="54" r="20" fill="#67e8f9"/><g fill="none" stroke="#a78bfa" stroke-width="7"><ellipse cx="54" cy="54" rx="46" ry="18" transform="rotate(-35 54 54)"/><ellipse cx="54" cy="54" rx="46" ry="18" transform="rotate(35 54 54)"/></g></svg><h1>RONI AI</h1></div><span class="pill" id="pill">● প্রস্তুত</span></header>
 <div id="see"><button class="glass" id="cam">📷 ক্যামেরা</button><button class="glass" id="shot">🖼️ স্ক্রিনশট</button><button class="glass" id="code">💻 কোড মোড</button></div>
-<div id="feed" class="glass"><div><small>RONI</small>আসসালামু আলাইকুম! কেমন আছো? আজ দিনটা কেমন যাচ্ছে?</div></div>
+<div id="feed" class="glass"><div><small>RONI</small>আসসালামু আলাইকুম! বলুন, কী করতে পারি?</div></div>
 <div id="mid"><nav>
  <button class="glass" data-s="history"><b>💬</b>হিস্টরি</button>
  <button class="glass" data-s="chat"><b>✨</b>নতুন চ্যাট</button>
