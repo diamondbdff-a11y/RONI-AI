@@ -190,6 +190,28 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
+        // Saves generated code into the phone's Download folder.
+        @JavascriptInterface
+        public void save(String name, String text) {
+            runOnUiThread(() -> {
+                if (android.os.Build.VERSION.SDK_INT < 29) {
+                    toast("এই ফোনে ডাউনলোড চলে না, কপি করো।");
+                    return;
+                }
+                try {
+                    android.content.ContentValues v = new android.content.ContentValues();
+                    v.put(MediaStore.Downloads.DISPLAY_NAME, name);
+                    Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                    try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                        out.write(text.getBytes(StandardCharsets.UTF_8));
+                    }
+                    toast("Download ফোল্ডারে রাখা হয়েছে: " + name);
+                } catch (Exception e) {
+                    toast("ফাইল রাখা গেল না।");
+                }
+            });
+        }
+
         @JavascriptInterface
         public void call(boolean on) {
             runOnUiThread(() -> setCall(on));
