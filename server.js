@@ -141,6 +141,9 @@ async function askAI(message, history, code) {
 
 // Natural voices from Gemini TTS. Returns base64 WAV, or null if unavailable.
 const VOICES = ['Aoede', 'Kore', 'Puck'];
+// The app's two female choices are played with softer voices, so no new APK is needed.
+const SOFTER = {Aoede: 'Sulafat', Kore: 'Leda'};
+const STYLE = 'Say in a soft, warm, natural young Bangladeshi conversational tone, not like an announcer: ';
 async function tts(text, voice) {
   for (const model of ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts']) {
     try {
@@ -148,8 +151,8 @@ async function tts(text, voice) {
         method: 'POST',
         headers: {'Content-Type': 'application/json', 'x-goog-api-key': API_KEY},
         body: JSON.stringify({
-          contents: [{role: 'user', parts: [{text}]}],
-          generationConfig: {responseModalities: ['AUDIO'], speechConfig: {voiceConfig: {voice}}}
+          contents: [{role: 'user', parts: [{text: STYLE + text}]}],
+          generationConfig: {responseModalities: ['AUDIO'], speechConfig: {voiceConfig: {voice: SOFTER[voice] || voice}}}
         }),
         signal: AbortSignal.timeout(12000)
       });
