@@ -162,12 +162,12 @@ async function ask(message,image){
   if(my!==turn){busy=false;return}
   setMode('speak');
   window.onSpoken=()=>{window.onSpoken=null;busy=false;if(my!==turn)return;
-    if(!['reply','add_task','remember'].includes(data.action)){resume=live;stopLive();step('ফোনে খোলার চেষ্টা করা হলো: '+(data.target||data.action),'➡️');Android.run(JSON.stringify(data))}
+    if(!['reply','add_task','remember'].includes(data.action)){step('ফোনে খোলার চেষ্টা করা হলো: '+(data.target||data.action),'➡️');Android.run(JSON.stringify(data));if(live)setTimeout(listen,1500);else setMode('idle')}
     else if(live)listen();else setMode('idle')};
   Android.play(audio,reply);
 }
 function listen(){if(live&&!busy){setMode('listen');Android.listen()}}
-function stopLive(){live=false;Android.stopListen();$('live').textContent='🎙 লাইভ কথা শুরু';$('live').classList.remove('on');setMode('idle')}
+function stopLive(){live=false;Android.call(false);Android.stopListen();$('live').textContent='🎙 লাইভ কথা শুরু';$('live').classList.remove('on');setMode('idle')}
 function stopAll(){turn++;busy=false;window.onSpoken=null;Android.stopVoice();stopLive()}
 window.onSpeech=t=>{level=0;if(live)ask(t)};
 window.onPartial=t=>{if(live)$('state').textContent=t};
@@ -177,14 +177,11 @@ window.onSpeechError=code=>{level=0;if(!live)return;
   if(code===-1){stopLive();add('RONI','এই ফোনে ভয়েস ইনপুট পাওয়া যায়নি। Google অ্যাপ চালু আছে কিনা দেখো।');return}
   setTimeout(listen,700)};
 window.onPaused=()=>stopAll();
-// The phone stops the mic when another app opens; restart the call on return.
-let resume=false;
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&resume){resume=false;setTimeout(()=>{if(!live)$('live').onclick()},600)}});
 $('code').onclick=()=>{stopAll();coding=!coding;$('code').classList.toggle('on',coding);add('RONI',coding?'কোড মোড চালু। কী কোড লাগবে লিখে বলো।':'কোড মোড বন্ধ।')};
 $('cam').onclick=()=>{stopAll();Android.pick(true)};
 $('shot').onclick=()=>{stopAll();Android.pick(false)};
 window.onImage=b=>{const t=$('text').value.trim()||'এই ছবিতে কী আছে? বুঝিয়ে বলো।';$('text').value='';ask(t,b)};
-$('live').onclick=()=>{if(live)return stopAll();stopAll();live=true;$('live').textContent='⏹ থামাও';$('live').classList.add('on');listen()};
+$('live').onclick=()=>{if(live)return stopAll();stopAll();live=true;Android.call(true);$('live').textContent='⏹ থামাও';$('live').classList.add('on');listen()};
 $('type').onsubmit=e=>{e.preventDefault();const t=$('text').value.trim();if(!t||busy)return;$('text').value='';$('text').blur();Android.stopListen();ask(t)};
 
 function el(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
