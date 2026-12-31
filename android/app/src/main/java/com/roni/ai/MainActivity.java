@@ -3,7 +3,14 @@ package com.roni.ai;
 import android.Manifest;
 import android.app.Activity;
 import android.app.SearchManager;
+import android.content.ContentValues;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.media.ExifInterface;
+import android.provider.MediaStore;
+import java.io.ByteArrayOutputStream;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
@@ -92,7 +99,76 @@ public class MainActivity extends Activity {
         });
     }
 
+    private static final int PHOTO = 10, PICK = 11;
+    private Uri photo;
+
+    private void openImage(boolean camera) {
+        try {
+            if (camera) {
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                photo = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                startActivityForResult(new Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                        .putExtra(MediaStore.EXTRA_OUTPUT, photo)
+                        .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION), PHOTO);
+            } else {
+                startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), PICK);
+            }
+        } catch (Exception e) {
+            toast("ক্যামেরা বা গ্যালারি খোলা গেল না।");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PHOTO && request != PICK) return;
+        Uri uri = request == PHOTO ? photo : (data == null ? null : data.getData());
+        if (uri == null) return;
+        boolean temporary = request == PHOTO;
+        new Thread(() -> {
+            try {
+                if (result == RESULT_OK) js("onImage(" + JSONObject.quote(encode(uri)) + ")");
+            } catch (Exception e) {
+                runOnUiThread(() -> toast("ছবিটা পড়া গেল না।"));
+            } finally {
+                if (temporary) getContentResolver().delete(uri, null, null);
+            }
+        }).start();
+    }
+
+    // Shrinks to at most 1280px and keeps the camera's rotation.
+    private String encode(Uri uri) throws Exception {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            BitmapFactory.decodeStream(in, null, o);
+        }
+        o.inSampleSize = 1;
+        while (Math.max(o.outWidth, o.outHeight) / o.inSampleSize > 1280) o.inSampleSize *= 2;
+        o.inJustDecodeBounds = false;
+        Bitmap b;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            b = BitmapFactory.decodeStream(in, null, o);
+        }
+        int turn;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            turn = new ExifInterface(in).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1);
+        }
+        Matrix m = new Matrix();
+        m.postRotate(turn == 6 ? 90 : turn == 3 ? 180 : turn == 8 ? 270 : 0);
+        b = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        b.compress(Bitmap.CompressFormat.JPEG, 70, out);
+        return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+    }
+
     private class Bridge {
+        @JavascriptInterface
+        public void pick(boolean camera) {
+            runOnUiThread(() -> openImage(camera));
+        }
+
         @JavascriptInterface
         public void send(int id, String path, String body, String pin) {
             new Thread(() -> {
