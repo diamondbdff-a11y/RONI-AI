@@ -416,6 +416,23 @@ public class MainActivity extends Activity {
         String target = cmd.optString("target");
         Intent i = null;
         String action = cmd.optString("action");
+        if (action.equals("agent_read")) {
+            if (needAccess()) js("onScreen({error:'Accessibility চালু করে আবার বলো।'})");
+            else js("onScreen(" + AutoService.instance.screen() + ")");
+            return;
+        }
+        if (action.equals("agent_do")) {
+            String kind = cmd.optString("kind"), result = "অনুমতি নেই";
+            if (kind.equals("open_app")) {
+                Intent app = findApp(target);
+                if (app != null) startActivity(app);
+                result = app == null ? "অ্যাপ পাওয়া যায়নি" : "ok";
+            } else if (!needAccess()) {
+                result = AutoService.instance.act(kind, cmd.optInt("index", -1), cmd.optString("text"));
+            }
+            js("onActed(" + JSONObject.quote(result) + ")");
+            return;
+        }
         if (action.matches("home|back|tap|scroll_up|scroll_down|send_now")) {
             if (needAccess()) report("অনুমতি নেই");
             else if (action.equals("send_now")) {

@@ -89,6 +89,54 @@ public class AutoService extends AccessibilityService {
                 ok -> result.accept(ok ? "sent" : "Send বাটন পাইনি"));
     }
 
+    // Agent mode: the numbered things on screen, kept so a confirmed step hits the same one.
+    private final java.util.List<AccessibilityNodeInfo> seen = new java.util.ArrayList<>();
+    private final java.util.List<String> names = new java.util.ArrayList<>();
+    private String seenApp = "";
+
+    org.json.JSONObject screen() {
+        seen.clear();
+        names.clear();
+        org.json.JSONObject out = new org.json.JSONObject();
+        try {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root == null) return out.put("error", "স্ক্রিন পড়তে পারিনি।");
+            seenApp = String.valueOf(root.getPackageName());
+            out.put("app", seenApp);
+            org.json.JSONArray items = new org.json.JSONArray();
+            out.put("items", items);
+            if (seenApp.equals(getPackageName())) return out;
+            if (blocked() || !collect(root, items))
+                return new org.json.JSONObject().put("error", "এখানে টাকা, পাসওয়ার্ড বা OTP-র ব্যাপার আছে। এটা তুমি নিজে করো।");
+        } catch (org.json.JSONException ignored) { }
+        return out;
+    }
+
+    private boolean collect(AccessibilityNodeInfo n, org.json.JSONArray items) throws org.json.JSONException {
+        if (n == null) return true;
+        if (n.isVisibleToUser()) {
+            if (n.isPassword() || label(n).matches("(?s).*(\\botp\\b|\\bcvv\\b|card number|enter pin|পিন দিন).*")) return false;
+            String name = label(n);
+            if ((!name.isEmpty() || n.isEditable()) && seen.size() < 120) {
+                String shown = name.length() > 60 ? name.substring(0, 60) : name;
+                items.put(new org.json.JSONObject().put("i", seen.size()).put("label", shown).put("input", n.isEditable()));
+                seen.add(n);
+                names.add(name);
+            }
+        }
+        for (int i = 0; i < n.getChildCount(); i++) if (!collect(n.getChild(i), items)) return false;
+        return true;
+    }
+
+    String act(String kind, int i, String text) {
+        if (!kind.equals("tap") && !kind.equals("type")) return command(kind, "") ? "ok" : "করা গেল না";
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (blocked() || i < 0 || i >= seen.size() || !seenApp.contentEquals(root.getPackageName())) return "স্ক্রিন বদলে গেছে";
+        AccessibilityNodeInfo n = seen.get(i);
+        if (!n.refresh() || !n.isVisibleToUser() || !label(n).equals(names.get(i))) return "স্ক্রিন বদলে গেছে";
+        return (kind.equals("tap") ? click(n) : n.isEditable() && type(n, text)) ? "ok" : "করা গেল না";
+    }
+
     boolean command(String action, String target) {
         if (action.equals("home")) return performGlobalAction(GLOBAL_ACTION_HOME);
         if (action.equals("back")) return performGlobalAction(GLOBAL_ACTION_BACK);
