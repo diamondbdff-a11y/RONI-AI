@@ -6,8 +6,19 @@ android {
         applicationId 'com.roni.ai'
         minSdk 24
         targetSdk 34
-        versionCode 3
+        versionCode 100 + (System.getenv('GITHUB_RUN_NUMBER') ?: '0').toInteger()
         versionName '2.1'
+    }
+    signingConfigs {
+        debug {
+            if (System.getenv('KEY_PASSWORD')) {
+                storeFile file('roni.p12')
+                storeType 'pkcs12'
+                storePassword System.getenv('KEY_PASSWORD')
+                keyAlias 'roni'
+                keyPassword System.getenv('KEY_PASSWORD')
+            }
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
