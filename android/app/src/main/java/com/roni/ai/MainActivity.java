@@ -94,7 +94,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "Android");
         web.setFitsSystemWindows(true);
         setContentView(web);
-        web.loadUrl("file:///android_asset/index.html");
+        loadScreen();
 
         tts = new TextToSpeech(this, status -> {
             if (status != TextToSpeech.SUCCESS) return;
@@ -110,6 +110,39 @@ public class MainActivity extends Activity {
                 || checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA}, 1);
         }
+    }
+
+    // Shows the last screen fetched from our own server (else the built-in one), then fetches a newer one for next time.
+    private void loadScreen() {
+        long version = 0;
+        try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; }
+        catch (PackageManager.NameNotFoundException ignored) { }
+        File saved = new File(getFilesDir(), "screen-" + version + ".html");
+        String html = null;
+        if (saved.exists()) {
+            try (Scanner s = new Scanner(saved, "UTF-8")) { html = s.useDelimiter("\\A").next(); }
+            catch (Exception ignored) { }
+        }
+        if (html == null) web.loadUrl("file:///android_asset/index.html");
+        else web.loadDataWithBaseURL("file:///android_asset/index.html", html, "text/html", "UTF-8", null);
+        new Thread(() -> {
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(SERVER + "/app-screen").openConnection();
+                c.setConnectTimeout(70000);
+                c.setReadTimeout(70000);
+                if (c.getResponseCode() != 200) return;
+                String fresh;
+                try (InputStream in = c.getInputStream(); Scanner s = new Scanner(in, "UTF-8")) {
+                    fresh = s.useDelimiter("\\A").next();
+                }
+                if (!fresh.contains("window.onResponse") || !fresh.trim().endsWith("</html>")) return;
+                File part = new File(getFilesDir(), "screen.part");
+                try (FileOutputStream out = new FileOutputStream(part)) {
+                    out.write(fresh.getBytes(StandardCharsets.UTF_8));
+                }
+                part.renameTo(saved);
+            } catch (Exception ignored) { }
+        }).start();
     }
 
     private void js(String code) {

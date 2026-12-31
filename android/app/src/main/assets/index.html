@@ -132,6 +132,18 @@ button:active{transform:scale(.96)}
 /* The camera keeps running without showing the picture; a small mark says it is on. */
 #eye{width:1px;height:1px;opacity:0;border:0;pointer-events:none}
 #stage:has(#eye:not([hidden]))::after{content:'👁 দেখছি';position:absolute;left:0;bottom:14px;font-size:11px;color:#a7f3d0}
+/* premium polish */
+body{background:radial-gradient(80% 35% at 50% 0,#1f6f5a40,transparent),radial-gradient(70% 45% at 85% 55%,#4c1d9530,transparent),#03080b}
+header{background:linear-gradient(135deg,#ffffff14,#ffffff05);border:1px solid #f5d98b66;box-shadow:0 6px 24px #0008,inset 0 1px 0 #ffffff22}
+.pill{border-color:#f5d98b66;color:#f5d98b;background:#f5d98b12}
+#see button{clip-path:none;border-radius:14px;background:linear-gradient(180deg,#ffffff14,#ffffff05);box-shadow:inset 0 0 0 1px #f5d98b55,0 4px 14px #0006}
+.glass{border:1px solid #ffffff1a;background:linear-gradient(160deg,#ffffff0f,#ffffff05);box-shadow:0 10px 30px #0008,inset 0 1px 0 #ffffff1a}
+#feed{border-color:#f5d98b40}
+#feed>div{background:linear-gradient(135deg,#1c2a3a,#14202e);border-color:#ffffff1a}
+#feed>.me{background:linear-gradient(135deg,#f6e3a1,#d9a94a);color:#241800}
+#mid nav button{border-width:1px;background:linear-gradient(90deg,#ffffff12,#ffffff04);animation:none;box-shadow:inset 3px 0 0 var(--c),0 4px 12px #0006}
+#live{background:linear-gradient(90deg,#f6e3a1,#d9a94a);border-color:#fff3c4;color:#241800}
+.btn{background:linear-gradient(135deg,#f6e3a1,#d9a94a)}
 </style></head><body>
 <header><div><svg width="30" height="30" viewBox="0 0 108 108"><circle cx="54" cy="54" r="20" fill="#67e8f9"/><g fill="none" stroke="#a78bfa" stroke-width="7"><ellipse cx="54" cy="54" rx="46" ry="18" transform="rotate(-35 54 54)"/><ellipse cx="54" cy="54" rx="46" ry="18" transform="rotate(35 54 54)"/></g></svg><h1>RONI AI</h1></div><span class="pill" id="pill">● প্রস্তুত</span></header>
 <div id="see"><button class="glass" id="cam">📷 ক্যামেরা</button><button class="glass" id="shot">🖼️ স্ক্রিনশট</button><button class="glass" id="code">💻 কোড মোড</button></div>
@@ -248,10 +260,11 @@ async function ask(message,image){
   if(data.action==='open_app'&&data.target){Android.run(JSON.stringify(data));return}
   if(data.action==='agent'){quick('হ্যাঁ, করছি।');startAgent(data.text||message);return}
   if(data.action==='messenger'&&data.target&&data.text){draft=data;quick('হ্যাঁ, লিখছি।');run(data);return}
+  log('RONI',reply);
   let audio='';
   if(voice!=='phone'){const v=await post('/api/tts',{text:reply,voice});audio=v.data.audio||''}
   if(my!==turn){busy=false;return}
-  log('RONI',reply);setMode('speak');Android.status(reply);
+  setMode('speak');Android.status(reply);
   window.onSpoken=()=>{window.onSpoken=null;busy=false;if(my!==turn)return;
     if(!['reply','add_task','remember'].includes(data.action)){
       step('ফোনে খোলার চেষ্টা করা হলো: '+(data.target||data.action),'➡️');Android.run(JSON.stringify(data));if(live)setTimeout(listen,800);else setMode('idle')}
