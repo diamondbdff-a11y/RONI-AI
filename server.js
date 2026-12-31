@@ -186,6 +186,19 @@ async function command(message, history = [], memory = '') {
   return {action: 'reply', reply: 'AI এখন ব্যস্ত, একটু পরে আবার বলো।'};
 }
 
+// Today's headlines from Google News, cached for 10 minutes.
+let newsCache = {at: 0, items: []};
+async function news() {
+  if (Date.now() - newsCache.at < 600000) return newsCache.items;
+  const r = await fetch('https://news.google.com/rss?hl=bn&gl=BD&ceid=BD:bn', {signal: AbortSignal.timeout(10000)});
+  if (!r.ok) throw new Error('news ' + r.status);
+  const ent = {amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'"};
+  const items = [...(await r.text()).matchAll(/<item>[\s\S]*?<title>([\s\S]*?)<\/title>/g)].slice(0, 6)
+    .map(m => m[1].replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&(amp|lt|gt|quot|apos|#39);/g, (_, e) => ent[e]));
+  newsCache = {at: Date.now(), items};
+  return items;
+}
+
 // Limits: 15 AI requests a minute, and 10 wrong PINs per 10 minutes.
 let hits = [], wrong = [];
 function limited() {
@@ -233,6 +246,11 @@ const server = http.createServer(async (req, res) => {
     const input = await readJson(req);
 
     if (url.pathname === '/api/unlock') return send(res, 200, {ok: true});
+
+    if (url.pathname === '/api/news') {
+      try { return send(res, 200, {items: await news()}); }
+      catch (err) { console.error(err.message); return send(res, 200, {items: []}); }
+    }
 
     if (url.pathname === '/api/tts') {
       const text = String(input.text || '').trim().slice(0, 1500);
