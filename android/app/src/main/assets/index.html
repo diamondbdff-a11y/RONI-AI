@@ -202,17 +202,18 @@ function local(m){const t=m.trim().replace(/[।.!?]+$/,'');
   const job=t.match(/^(?:এজেন্ট|কাজ করো)[\s:,।-]+(.+)/);
   if(job){log('তুমি',m);startAgent(job[1]);return true}
   const APPS={'মেসেঞ্জার':'Messenger','ইউটিউব':'YouTube','ফেসবুক':'Facebook','হোয়াটসঅ্যাপ':'WhatsApp','টেলিগ্রাম':'Telegram'};
-  const n=words(t).replace(/^আচ্ছা /,''),app=Object.keys(APPS).find(k=>new RegExp('^'+k.normalize('NFC')+'(ে|এ|টা)? (যাও|খোলো|খুলো|ওপেন করো)( '+k.normalize('NFC')+')?$').test(n));
-  if(app){log('তুমি',m);Android.run(JSON.stringify({action:'open_app',target:APPS[app]}));say(app+' খুলছি।',next);return true}
+  const n=words(t).replace(/^আচ্ছা /,''),app=Object.keys(APPS).find(k=>new RegExp('^'+k.normalize('NFC')+'(ে|এ|টা)? (যাও|খোলো|খুলো|ওপেন করো|ঢুকো|ঢোকো|ঢুকে যাও|প্রবেশ করো)( '+k.normalize('NFC')+')?$').test(n));
+  if(app){log('তুমি',m);Android.run(JSON.stringify({action:'open_app',target:APPS[app]}));history=[...history,{role:'user',text:m},{role:'model',text:app+' খুলেছি।'}].slice(-8);say(APPS[app]+'-এ ঢুকছি। এখন কী করব বলুন।',next);return true}
   const tap=t.match(/^(.+?)(?:-?এ|-?তে)? চাপ দাও$/);
   const a=/^(নিচে (যাও|স্ক্রল করো)|স্ক্রল করো)$/.test(t)?'scroll_down':/^(উপরে|ওপরে) (যাও|স্ক্রল করো)$/.test(t)?'scroll_up':/^(পেছনে|পিছনে) যাও$/.test(t)?'back':/^হোমে? যাও$/.test(t)?'home':tap?'tap':'';
   if(!a)return false;log('তুমি',m);
   if(a==='tap'&&/send|pay|delete|পাঠা|ডিলিট|মুছ|টাকা|সেন্ড/i.test(tap[1])){say('এটা তুমি নিজে চাপো।',next);return true}
   run({action:a,target:tap?tap[1]:''});return true}
 let agent=null;
+const RISK=/send|post|share|publish|upload|submit|commit|delete|remove|block|unfriend|leave|report|confirm|accept|save|install|call|reset|erase|clear|format|log ?out|sign ?out|^(ok|yes)$|পাঠান|পোস্ট|শেয়ার|আপলোড|মুছ|ডিলিট|ব্লক|কল|সেভ|নিশ্চিত|হ্যাঁ/i;
 function look(){const a=agent;setMode('think');setTimeout(()=>{if(a&&agent===a)Android.run(JSON.stringify({action:'agent_read'}))},600)}
 function startAgent(goal){if(!live)$('live').click();Android.stopListen();agent={goal,done:[]};busy=true;look()}
-function endAgent(t){agent=null;say(t,next)}
+function endAgent(t){if(agent)history=[...history,{role:'user',text:agent.goal},{role:'model',text:t}].slice(-8);agent=null;say(t,next)}
 window.onScreen=async s=>{const a=agent;if(!a)return;if(s.error)return endAgent(s.error);
   const {status,data:d}=await post('/api/agent',{goal:a.goal,screen:s,done:a.done});if(agent!==a)return;
   if(status!==200)return endAgent('সার্ভার থেকে উত্তর আসেনি।');
@@ -220,7 +221,10 @@ window.onScreen=async s=>{const a=agent;if(!a)return;if(s.error)return endAgent(
   const q={tap:item&&'"'+name+'" চাপব?',type:item&&d.text&&'"'+name+'" ঘরে লিখব: '+d.text+'। করব?',open_app:d.target&&d.target+' অ্যাপ খুলব?',scroll_down:'নিচে স্ক্রল করব?',scroll_up:'উপরে স্ক্রল করব?',back:'পেছনে যাব?'}[d.action];
   if(!q)return endAgent(d.say||'আর এগোতে পারছি না।');
   if(d.action==='tap'&&/\bpay\b|payment|send money|checkout|\bbuy\b|পেমেন্ট|টাকা|কিনুন/i.test(name))return endAgent('এটা টাকার কাজ, তুমি নিজে করো।');
-  a.step=d;a.last=q;say((d.say?d.say+' ':'')+q,next)};
+  a.last=q;
+  if(d.action==='tap'&&(!name||RISK.test(name))){a.step=d;say(q,next);return}
+  if(a.done.filter(x=>x.startsWith(q)).length>=3)return endAgent('পারছি না। আর কী করব বলুন।');
+  step(q.replace('?',''),'➡️');Android.run(JSON.stringify({action:'agent_do',kind:d.action,index:d.index,text:d.text,target:d.target}))};
 window.onActed=r=>{const a=agent;if(!a)return;a.done.push(a.last+' → '+r);if(a.done.length>=20)return endAgent('অনেক ধাপ হয়ে গেছে, থামলাম।');look()};
 async function ask(message,image){
   if(!image&&!busy&&local(message))return;
