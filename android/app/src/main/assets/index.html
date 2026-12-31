@@ -81,9 +81,24 @@ header{padding:10px 14px;margin:-4px -4px 0;border-radius:0 0 18px 18px;backgrou
 #live{border:2px solid #d1fae5;letter-spacing:.5px}
 #live.on{background:#1c0a10;color:#fff;border-color:#fb7185;box-shadow:0 0 22px #fb718599}
 #card{border-color:#d1fae5aa}
+body{height:100vh;min-height:0;overflow:hidden;gap:7px;padding:10px}
+header{padding:6px 12px}
+#see{grid-template-columns:1fr 1fr 1fr}
+#see button{padding:9px 2px;font-size:12px}
+#see #code.on{background:#4ade80;color:#03140f}
+#feed{flex:1;height:auto;min-height:60px;padding:10px 12px}
+#mid{height:200px}
+#mid nav{gap:5px}
+#mid nav button{padding:6px 10px;font-size:12px}
+#low>div{min-height:0;height:78px;padding:8px 10px}
+#steps{flex:none;max-height:64px;overflow:auto;padding:7px 12px;line-height:1.5}
+#live{padding:10px 36px;font-size:15px}
+input{padding:10px 14px}.btn{min-height:40px}
+pre{background:#000a;border-radius:10px;padding:10px;overflow:auto;font-size:12px;white-space:pre;user-select:text}
+.act{border:1px solid #4ade80;background:none;color:#6ee7b7;border-radius:8px;padding:5px 12px;margin:0 6px 8px 0}
 </style></head><body>
 <header><div><svg width="30" height="30" viewBox="0 0 108 108"><circle cx="54" cy="54" r="20" fill="#67e8f9"/><g fill="none" stroke="#a78bfa" stroke-width="7"><ellipse cx="54" cy="54" rx="46" ry="18" transform="rotate(-35 54 54)"/><ellipse cx="54" cy="54" rx="46" ry="18" transform="rotate(35 54 54)"/></g></svg><h1>RONI AI</h1></div><span class="pill" id="pill">● প্রস্তুত</span></header>
-<div id="see"><button class="glass" id="cam">📷 ক্যামেরা</button><button class="glass" id="shot">🖼️ স্ক্রিনশট দেখাও</button></div>
+<div id="see"><button class="glass" id="cam">📷 ক্যামেরা</button><button class="glass" id="shot">🖼️ স্ক্রিনশট</button><button class="glass" id="code">💻 কোড মোড</button></div>
 <div id="feed" class="glass"><div><small>RONI</small>আসসালামু আলাইকুম! নিচের বাটন চেপে কথা বলো।</div></div>
 <div id="mid"><nav>
  <button class="glass" data-s="history"><b>💬</b>হিস্টরি</button>
@@ -114,7 +129,25 @@ function post(path,body){return new Promise(done=>{const id=++seq;waiting[id]=do
 window.onResponse=(id,status,body)=>{const d=waiting[id];delete waiting[id];let data={};try{data=JSON.parse(body)}catch{}d&&d({status,data})};
 
 function step(text,icon='⏳'){const d=el('div',icon+' '+text);$('list').append(d);return (i,t)=>{d.textContent=i+' '+(t||text)}}
+let coding=false;
+function act(label,fn){const b=el('button',label,'act');b.onclick=()=>fn(b);return b}
+function copy(t){const a=el('textarea');a.value=t;document.body.append(a);a.select();document.execCommand('copy');a.remove()}
+function showCode(reply){const d=el('div');d.append(el('small','RONI'));reply.split('```').forEach((part,i)=>{
+  if(i%2){const c=part.replace(/^[\w+#.-]*\n/,'');d.append(el('pre',c),act('কপি করো',b=>{copy(c);b.textContent='কপি হয়েছে'}))}else if(part.trim())d.append(el('span',part.trim()))});
+  $('feed').append(d);$('feed').scrollTop=d.offsetTop-$('feed').offsetTop}
+function proposal(c){const d=el('div'),pre=el('pre',c.content);pre.hidden=true;
+  d.append(el('div','📝 বদলের প্রস্তাব: '+c.repo+' / '+c.path+' — '+c.message),act('কোড দেখো',()=>pre.hidden=!pre.hidden),
+  act('অনুমোদন দাও',async b=>{b.disabled=true;const done=step('GitHub-এ পাঠানো হচ্ছে');const {data}=await post('/api/commit',c);
+    if(data.ok)done('✅','GitHub-এ জমা হয়েছে ('+data.commit+')');else{done('❌','জমা হয়নি: '+(data.error||'সার্ভার সমস্যা'));b.disabled=false}}),pre);
+  $('feed').append(d)}
+async function codeAsk(message){
+  if(busy)return;busy=true;const my=++turn;stopLive();log('তুমি',message);setMode('think');$('list').textContent='';const sent=step('কোড লেখা হচ্ছে, একটু সময় লাগবে');
+  const {status,data}=await post('/api/chat',{message,history,code:true});busy=false;if(my!==turn){sent('⏹','থামানো হয়েছে');return}setMode('idle');
+  if(status!==200){sent('❌',status===401?'সেটিংসে ঠিক PIN দাও':'উত্তর আসেনি (কোড '+status+')');return}
+  sent('✅','উত্তর এসেছে');const reply=data.reply||'';showCode(reply);chat=[...chat,['RONI',reply]].slice(-60);save('chat',chat);
+  history=[...history,{role:'user',text:message},{role:'model',text:reply}].slice(-8);(data.proposals||[]).forEach(proposal)}
 async function ask(message,image){
+  if(coding&&!image)return codeAsk(message);
   if(busy)return;busy=true;const my=++turn;log('তুমি',message);setMode('think');
   $('list').textContent='';step('তোমার কথা পেলাম','✅');const sent=step('সার্ভার ও AI-এর উত্তরের অপেক্ষা');
   const {status,data}=await post('/api/command',{message,history,memory:memory.join('; '),image});
@@ -144,6 +177,7 @@ window.onSpeechError=code=>{level=0;if(!live)return;
   if(code===-1){stopLive();add('RONI','এই ফোনে ভয়েস ইনপুট পাওয়া যায়নি। Google অ্যাপ চালু আছে কিনা দেখো।');return}
   setTimeout(listen,700)};
 window.onPaused=()=>stopAll();
+$('code').onclick=()=>{stopAll();coding=!coding;$('code').classList.toggle('on',coding);add('RONI',coding?'কোড মোড চালু। কী কোড লাগবে লিখে বলো।':'কোড মোড বন্ধ।')};
 $('cam').onclick=()=>{stopAll();Android.pick(true)};
 $('shot').onclick=()=>{stopAll();Android.pick(false)};
 window.onImage=b=>{const t=$('text').value.trim()||'এই ছবিতে কী আছে? বুঝিয়ে বলো।';$('text').value='';ask(t,b)};
