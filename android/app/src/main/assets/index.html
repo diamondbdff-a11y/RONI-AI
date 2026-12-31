@@ -133,7 +133,7 @@ let coding=false;
 function act(label,fn){const b=el('button',label,'act');b.onclick=()=>fn(b);return b}
 function copy(t){const a=el('textarea');a.value=t;document.body.append(a);a.select();document.execCommand('copy');a.remove()}
 function showCode(reply){const d=el('div');d.append(el('small','RONI'));reply.split('```').forEach((part,i)=>{
-  if(i%2){const c=part.replace(/^[\w+#.-]*\n/,'');d.append(el('pre',c),act('কপি করো',b=>{copy(c);b.textContent='কপি হয়েছে'}))}else if(part.trim())d.append(el('span',part.trim()))});
+  if(i%2){const c=part.replace(/^[\w+#.-]*\n/,'');const ext={html:'html',javascript:'js',js:'js',css:'css',python:'py',java:'java'}[part.split('\n')[0].trim().toLowerCase()]||'txt';d.append(el('pre',c),act('ডাউনলোড (.'+ext+')',()=>Android.save('roni-'+Date.now()+'.'+ext,c)),act('কপি করো',b=>{copy(c);b.textContent='কপি হয়েছে'}))}else if(part.trim())d.append(el('span',part.trim()))});
   $('feed').append(d);$('feed').scrollTop=d.offsetTop-$('feed').offsetTop}
 function proposal(c){const d=el('div'),pre=el('pre',c.content);pre.hidden=true;
   d.append(el('div','📝 বদলের প্রস্তাব: '+c.repo+' / '+c.path+' — '+c.message),act('কোড দেখো',()=>pre.hidden=!pre.hidden),
@@ -147,7 +147,7 @@ async function codeAsk(message){
   sent('✅','উত্তর এসেছে');const reply=data.reply||'';showCode(reply);chat=[...chat,['RONI',reply]].slice(-60);save('chat',chat);
   history=[...history,{role:'user',text:message},{role:'model',text:reply}].slice(-8);(data.proposals||[]).forEach(proposal)}
 async function ask(message,image){
-  if(coding&&!image)return codeAsk(message);
+  if(!image&&(coding||/কোড|html|এইচটিএমএল|এইচডিএমএল|ওয়েবসাইট/i.test(message)))return codeAsk(message);
   if(busy)return;busy=true;const my=++turn;log('তুমি',message);setMode('think');
   $('list').textContent='';step('তোমার কথা পেলাম','✅');const sent=step('সার্ভার ও AI-এর উত্তরের অপেক্ষা');
   const {status,data}=await post('/api/command',{message,history,memory:memory.join('; '),image});
