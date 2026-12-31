@@ -98,7 +98,7 @@ public class MainActivity extends Activity {
 
         tts = new TextToSpeech(this, status -> {
             if (status != TextToSpeech.SUCCESS) return;
-            tts.setLanguage(new Locale("bn", "BD"));
+            tts.setLanguage(new Locale("bn", "IN"));
             js("window.onTts&&onTts()");
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override public void onStart(String id) { }
@@ -298,7 +298,7 @@ public class MainActivity extends Activity {
         // Keeps the phone's own voice close to the chosen character.
         @JavascriptInterface
         public void tone(float pitch) {
-            runOnUiThread(() -> { if (tts != null) tts.setPitch(pitch); });
+            runOnUiThread(() -> { if (tts != null) tts.setPitch(Math.min(pitch, 1f)); });
         }
 
         @JavascriptInterface
