@@ -155,9 +155,13 @@ window.onAuto=r=>{
   step(r==='sent'?'মেসেজ পাঠানো হয়েছে':r==='done'?'কাজ হয়েছে':r,r==='sent'||r==='done'?'✅':'❌');
   if(r==='done')next();else say(r==='sent'?'পাঠিয়ে দিয়েছি।':r,next)};
 // Phone controls and the send confirmation are decided here, without the AI.
+const words=s=>s.normalize('NFC').replace(/[,।.!?]+/g,' ').replace(/\s+/g,' ').trim();
+const YES=new RegExp('^(হ্যাঁ|হ্যা|হা|হুম|জি|আচ্ছা|ঠিক আছে|পাঠাও|পাঠিয়ে|পাঠায়|দাও|করো|yes|ok|send)( (হ্যাঁ|হ্যা|পাঠাও|পাঠিয়ে|দাও|দেও|দেন|করো|করে))*$'.normalize('NFC'),'i');
+const NO=/(^| )(না|নাহ|নাই|থাক|থামো|থামাও|বাদ|no|stop)( |$)/i;
 function local(m){const t=m.trim().replace(/[।.!?]+$/,'');
-  if(confirmSend){confirmSend=false;log('তুমি',m);if(/^(হ্যাঁ|হ্যা|হা|পাঠাও|yes|send)( পাঠাও| দাও)?$/i.test(t))run({action:'send_now'});else say('ঠিক আছে, পাঠাইনি।',next);return true}
-  if(agent&&agent.step){log('তুমি',m);if(/^(হ্যাঁ|হ্যা|হা|yes|করো)( করো| দাও)?$/i.test(t)){const s=agent.step;agent.step=null;busy=true;Android.run(JSON.stringify({action:'agent_do',kind:s.action,index:s.index,text:s.text,target:s.target}))}else endAgent('ঠিক আছে, থামলাম।');return true}
+  if(confirmSend){log('তুমি',m);const w=words(t);
+    if(NO.test(w)){confirmSend=false;say('ঠিক আছে, পাঠাইনি।',next)}else if(YES.test(w)){confirmSend=false;run({action:'send_now'})}else say('পাঠাব? হ্যাঁ অথবা না বলো।',next);return true}
+  if(agent&&agent.step){log('তুমি',m);const w=words(t);if(!NO.test(w)&&YES.test(w)){const s=agent.step;agent.step=null;busy=true;Android.run(JSON.stringify({action:'agent_do',kind:s.action,index:s.index,text:s.text,target:s.target}))}else if(NO.test(w))endAgent('ঠিক আছে, থামলাম।');else say(agent.last+' হ্যাঁ অথবা না বলো।',next);return true}
   const job=t.match(/^(?:এজেন্ট|কাজ করো)[\s:,।-]+(.+)/);
   if(job){log('তুমি',m);if(!live)$('live').click();Android.stopListen();agent={goal:job[1],done:[]};busy=true;look();return true}
   const tap=t.match(/^(.+?)(?:-?এ|-?তে)? চাপ দাও$/);
@@ -166,7 +170,7 @@ function local(m){const t=m.trim().replace(/[।.!?]+$/,'');
   if(a==='tap'&&/send|pay|delete|পাঠা|ডিলিট|মুছ|টাকা|সেন্ড/i.test(tap[1])){say('এটা তুমি নিজে চাপো।',next);return true}
   run({action:a,target:tap?tap[1]:''});return true}
 let agent=null;
-function look(){const a=agent;setMode('think');setTimeout(()=>{if(a&&agent===a)Android.run(JSON.stringify({action:'agent_read'}))},1500)}
+function look(){const a=agent;setMode('think');setTimeout(()=>{if(a&&agent===a)Android.run(JSON.stringify({action:'agent_read'}))},900)}
 function endAgent(t){agent=null;say(t,next)}
 window.onScreen=async s=>{const a=agent;if(!a)return;if(s.error)return endAgent(s.error);
   const {status,data:d}=await post('/api/agent',{goal:a.goal,screen:s,done:a.done});if(agent!==a)return;
